@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
-<meta name="theme-color" content="#1e1923">
+<meta name="theme-color" content="#000000">
 <title>Hurl Ink · Violet</title>
 <style>
 *{box-sizing:border-box}
-body,html{margin:0;overflow:hidden;background:#1e1923;overscroll-behavior:none;width:100%;height:100%;touch-action:none}
+body,html{margin:0;overflow:hidden;background:#000000;overscroll-behavior:none;width:100%;height:100%;touch-action:none}
 body{display:grid;place-items:center}
 canvas{display:block;position:absolute;left:50%;top:50%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:crosshair;outline:none}
 </style>
@@ -19,9 +19,9 @@ canvas{display:block;position:absolute;left:50%;top:50%;touch-action:none;user-s
 const canvas=document.querySelector('canvas');
 const ctx=canvas.getContext('2d',{alpha:false});
 let core,height=800,density=1,keys=new Set(),then=0,steering=false,left=false,right=false,hit=false,select=0,mouseAt=-1000,x=0,y=0,paused=false;
-const start=(location.hash.slice(1)||"vault").split('-');
-const variant=(start.includes("junction")?1:start.includes("corridor")?0:2)|(start.includes("creature")?4:0);
-let cap=3,budget=0,samples=0,requested=1,contactPending=false;
+const start=location.hash.slice(1).split('-');
+const variant=(start.includes("junction")?1:start.includes("vault")?2:0)|(start.includes("creature")?4:0);
+let cap=2,budget=0,samples=0,requested=1,contactPending=false;
 function setDensity(rate){
  density=rate;
  canvas.width=360*rate;
@@ -36,7 +36,7 @@ function layout(){
  canvas.style.height=height*scale+'px';
  canvas.style.transform='translate(-50%,-50%)';
  requested=Math.min(3,Math.max(1,Math.ceil(scale*(devicePixelRatio||1)-0.005)));
- cap=3;budget=samples=0;if(core)core.resize(height);setDensity(requested);
+ cap=2;budget=samples=0;if(core)core.resize(height);setDensity(requested);
 }
 layout();
 addEventListener('resize',layout);
@@ -150,7 +150,7 @@ function show(t){
  const idle=core.at_rest();
  if(idle&&!contactPending&&!keys.size&&!hit&&!select&&then&&t-then<47)return;
  contactPending=false;
- const next=idle?requested:Math.min(requested,cap,2);
+ const next=idle?requested:Math.min(requested,cap);
  if(next!==density)setDensity(next);
  const start=performance.now();
  const dt=then?Math.min(.08,(t-then)/1000):0;then=t;
@@ -171,8 +171,8 @@ function show(t){
    budget+=Math.min(55,performance.now()-start);
    if(++samples>=32){
      const mean=budget/samples;
-     if(mean>40 && density>1)cap=density-1;
-     if(mean<10 && cap<Math.min(requested,2))cap++;
+     if(mean>42 && density>1)cap=density-1;
+     if(mean<11 && cap<Math.min(requested,2))cap++;
      budget=samples=0;
    }
  }

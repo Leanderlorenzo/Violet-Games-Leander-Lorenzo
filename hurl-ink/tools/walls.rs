@@ -1,24 +1,36 @@
+//! Capture a run using just the public player inputs. There are no game-state
+//! edits, alternate camera moves or prerecorded images in this capture.
 #![allow(dead_code)]
+#[path = "../apps/hurlink/src/actors.rs"]
+mod actors;
 #[path = "../apps/hurlink/src/audio.rs"]
 mod audio;
-#[path = "../apps/hurlink/src/controls.rs"]
-mod controls;
+#[path = "../apps/hurlink/src/effects.rs"]
+mod effects;
 #[path = "../apps/hurlink/src/game.rs"]
 mod game;
+#[path = "../apps/hurlink/src/material.rs"]
+mod material;
 #[path = "../apps/hurlink/src/math.rs"]
 mod math;
-#[path = "../apps/hurlink/src/navigation.rs"]
-mod navigation;
 #[path = "../apps/hurlink/src/render.rs"]
 mod render;
 #[path = "../apps/hurlink/src/world.rs"]
 mod world;
-use controls::Controls;
 use game::*;
 use math::*;
 use render::*;
 use std::io::Write;
 
+#[path = "../apps/hurlink/src/controls.rs"]
+mod controls;
+#[path = "../apps/hurlink/src/figure.rs"]
+mod figure;
+#[path = "../apps/hurlink/src/light.rs"]
+mod light;
+#[path = "../apps/hurlink/src/navigation.rs"]
+mod navigation;
+use controls::Controls;
 fn capture(view: &mut View, g: &Game, buf: &mut Vec<u8>, out: &mut impl Write) {
     view.draw(g);
     buf.resize(view.pixels.len() * 4, 0);
@@ -53,18 +65,15 @@ fn main() {
             (328, v(626., 244.)),
         ] {
             if f == when {
-                let lens = Lens::new(&g, 800., 1.);
-                spot = lens.screen(
-                    target,
-                    if g.on_wall(target) {
-                        45.
-                    } else if when == 209 {
-                        22.
-                    } else {
-                        0.
-                    },
+                let camera = &g.cam;
+                spot = view_center(800.)
+                    + world_to_display(
+                        (target - camera.pos - camera.shock - camera.jolt).rot(V::dir(camera.tilt)),
+                    ) * (1. + camera.zoom);
+                eprintln!(
+                    "src {target:?} actual {:?}",
+                    controls::scene_point(&g, spot, 800.)
                 );
-                eprintln!("src {target:?} actual {:?}", lens.target(&g, spot));
                 eprintln!(" TAP {f}: scene {target:?} => {spot:?}");
                 c.event(17, 1, spot, 800.);
             }

@@ -14,7 +14,7 @@ pub fn run() {
     let mut canvas = screen.canvas();
     let mut view = View::new(HEIGHT);
     view.density = 2;
-    let mut game = Game::new(2);
+    let mut game = Game::new(0);
     let audio = speaker();
     let mut control = Controls::default();
     let mut active = true;

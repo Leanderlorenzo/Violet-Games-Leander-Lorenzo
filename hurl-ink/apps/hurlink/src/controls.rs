@@ -1,4 +1,4 @@
-use crate::{game::*, math::*, navigation::Trip, render::Lens};
+use crate::{game::*, math::*, navigation::Trip};
 
 #[derive(Default)]
 struct Finger {
@@ -51,7 +51,11 @@ pub struct Controls {
     last_stage: u8,
 }
 pub fn scene_point(g: &Game, screen: V, height: f32) -> V {
-    Lens::new(g, height, 1.).target(g, screen)
+    let c = &g.cam;
+    c.pos
+        + c.shock
+        + c.jolt
+        + display_to_world(screen - view_center(height)).rot(V::dir(-c.tilt)) * (1. / (1. + c.zoom))
 }
 impl Controls {
     #[cfg(not(target_arch = "wasm32"))]
@@ -136,7 +140,7 @@ impl Controls {
             if !p.lifted {
                 // A sustained contact steers in screen space. Use only the
                 // slow camera offset so impacts don't jolt the steering.
-                let offset = Lens::new(g, height, 1.).heading(g.player.p, p.point);
+                let offset = display_to_world(p.point - center) + g.cam.bias;
                 input.walk = offset.unit() * ((offset.len() - 11.) / 43.).clamp(0., 1.);
             }
         } else {
@@ -168,7 +172,7 @@ impl Controls {
                     input.aim = display_to_world(movement.unit());
                 }
             } else {
-                input.aim = Lens::new(g, height, 1.).heading(g.player.p, a.point).unit();
+                input.aim = (display_to_world(a.point - center) + g.cam.bias).unit();
             }
         }
         a.finish_frame(dt);

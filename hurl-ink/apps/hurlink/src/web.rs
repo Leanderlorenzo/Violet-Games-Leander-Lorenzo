@@ -79,7 +79,7 @@ pub extern "C" fn tick(dt: f32, kx: f32, ky: f32, mx: f32, my: f32, flags: i32) 
             b.c = Controls::default();
         }
         let mut i = b.c.read(&b.g, dt, b.v.height as f32);
-        let mouse = Lens::new(&b.g, b.v.height as f32, 1.).heading(b.g.player.p, v(mx, my));
+        let mouse = display_to_world(v(mx, my) - view_center(b.v.height as f32)) + b.g.cam.bias;
         if keyboard.len2() > 0.01 {
             i.walk = keyboard.clamp(1.);
         }

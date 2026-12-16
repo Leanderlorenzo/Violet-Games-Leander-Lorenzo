@@ -1,4 +1,7 @@
 #import <Cocoa/Cocoa.h>
+#ifndef CREATURE
+#define CREATURE 0
+#endif
 #import <QuartzCore/QuartzCore.h>
 #import <AudioToolbox/AudioToolbox.h>
 extern void audio_start(void);
@@ -49,7 +52,7 @@ extern const uint32_t *tick(float dt,float dx,float dy,float mx,float my,int fla
 - (instancetype)initWithFrame:(NSRect)rect {
     if ((self=[super initWithFrame:rect])) {
         keys=[NSMutableSet new];
-        init(800,2);
+        init(800,CREATURE?4:0);
         audio=createAudio();
         space=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
         NSTimer *timer=[NSTimer timerWithTimeInterval:1./60. target:self selector:@selector(step:) userInfo:nil repeats:YES];
@@ -151,7 +154,7 @@ extern const uint32_t *tick(float dt,float dx,float dy,float mx,float my,int fla
     CGDataProviderRef provider=CGDataProviderCreateWithData(NULL,pixels,width*height*4,NULL);
     CGImageRef img=CGImageCreate(width,height,8,32,width*4,space,kCGBitmapByteOrder32Little|kCGImageAlphaNoneSkipFirst,provider,NULL,true,kCGRenderingIntentDefault);
     CGContextRef ctx=NSGraphicsContext.currentContext.CGContext;
-    CGContextSetRGBFillColor(ctx,.012,.012,.027,1);
+    CGContextSetRGBFillColor(ctx,0,0,0,1);
     CGContextFillRect(ctx,NSRectToCGRect(b));
     CGContextDrawImage(ctx,NSRectToCGRect(scene),img);
     CGImageRelease(img);CGDataProviderRelease(provider);
@@ -168,7 +171,7 @@ extern const uint32_t *tick(float dt,float dx,float dy,float mx,float my,int fla
     CGFloat w=MIN(540.,MIN(NSWidth(r)*.9,(NSHeight(r)-68)*.45));
     self.window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,w,w*800./360.) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable|NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO];
     NSWindow *win=self.window;
-    win.title=@"Hurl Ink";win.releasedWhenClosed=NO;
+    win.title=CREATURE?@"Hurl · Creature":@"Hurl Ink";win.releasedWhenClosed=NO;
     win.contentAspectRatio=NSMakeSize(360,800);win.contentMinSize=NSMakeSize(234,520);
     win.collectionBehavior=NSWindowCollectionBehaviorFullScreenPrimary;
     win.acceptsMouseMovedEvents=YES;

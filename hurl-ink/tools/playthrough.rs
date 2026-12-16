@@ -1,24 +1,37 @@
+//! Capture a run using just the public player inputs. There are no game-state
+//! edits, alternate camera moves or prerecorded images in this capture.
 #![allow(dead_code)]
+#[path = "../apps/hurlink/src/actors.rs"]
+mod actors;
 #[path = "../apps/hurlink/src/audio.rs"]
 mod audio;
-#[path = "../apps/hurlink/src/controls.rs"]
-mod controls;
+#[path = "../apps/hurlink/src/effects.rs"]
+mod effects;
 #[path = "../apps/hurlink/src/game.rs"]
 mod game;
+#[path = "../apps/hurlink/src/material.rs"]
+mod material;
 #[path = "../apps/hurlink/src/math.rs"]
 mod math;
-#[path = "../apps/hurlink/src/navigation.rs"]
-mod navigation;
 #[path = "../apps/hurlink/src/render.rs"]
 mod render;
 #[path = "../apps/hurlink/src/world.rs"]
 mod world;
-use controls::Controls;
 use game::*;
 use math::*;
 use render::*;
-use std::collections::VecDeque;
 use std::io::Write;
+
+#[path = "../apps/hurlink/src/controls.rs"]
+mod controls;
+#[path = "../apps/hurlink/src/figure.rs"]
+mod figure;
+#[path = "../apps/hurlink/src/light.rs"]
+mod light;
+#[path = "../apps/hurlink/src/navigation.rs"]
+mod navigation;
+use controls::Controls;
+use std::collections::VecDeque;
 
 // Mark a walking path for the tester. The actual run below uses the same
 // touch events or movement keys as the game. No teleports or stat changes.
@@ -221,8 +234,7 @@ fn main() {
                     held = dir;
                 }
                 if one {
-                    let lens = Lens::new(&g, 800., 1.);
-                    let spot = lens.screen(g.player.p, 0.) + v(dir.y, -dir.x / 1.23) * reach;
+                    let spot = view_center(800.) + world_to_display(dir * reach - g.cam.bias);
                     let phase = if pointer_down { 2 } else { 1 };
                     c.event(1, phase, spot, 800.);
                     pointer_down = true;
