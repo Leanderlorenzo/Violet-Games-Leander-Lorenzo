@@ -476,7 +476,7 @@ if (!mobile && !inPhone && !DEBUG) {
   const stage = document.querySelector('main')
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   let reveal
-  const toggle = turnControl(document.body, (wide) => {
+  const toggle = turnControl(stage, (wide) => {
     reveal?.cancel()
     const previous = stage.clientWidth
     document.documentElement.classList.toggle('upright', !wide)
@@ -507,10 +507,20 @@ canvas.addEventListener('webglcontextrestored', () => {
   lost = false
   wake(true)
 })
+// The game owns both the drawing and its hit area. The launcher grants
+// the desktop control once the handset is ready and handles its rotation.
+let phoneTurn
 if (inPhone)
   addEventListener('message', (e) => {
     if (e.source !== parent) return
     const data = e.data
+    if (data?.type === 'violet:madmax-orientation' && typeof data.wide === 'boolean') {
+      if (!phoneTurn)
+        phoneTurn = turnControl(document.querySelector('main'), (wide) => {
+          notifyHost({ type: 'violet:madmax-turn', wide })
+        })
+      phoneTurn.update(data.wide)
+    }
     if (data?.type === 'violet:mulholland-state' && Number.isFinite(data.best)) loadBest(data.best)
     if (data?.type === 'violet:mulholland-active') {
       offscreen = !data.active

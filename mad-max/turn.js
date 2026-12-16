@@ -1,17 +1,12 @@
 // The Out of Office prompt, reduced to a control. Its three hand-drawn poses,
 // 162-tick cycle and tilted handset are shared by Violet and the offline build.
-export function turnControl(parent, change, hosted = false) {
+export function turnControl(parent, change) {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = 'madmax-turn'
   const icon = document.createElement('canvas')
   icon.width = icon.height = 108
   icon.setAttribute('aria-hidden', 'true')
-  button.style.cssText =
-    'display:grid;place-items:center;z-index:10;pointer-events:auto;touch-action:manipulation;cursor:pointer;color:white;min-width:46px;width:46px;min-height:46px;height:46px;border:0;background:transparent;border-radius:6px;padding:0;top:max(7px,env(safe-area-inset-top),1.5vh);right:max(8px,env(safe-area-inset-right),2vw);position:' +
-    (hosted ? 'absolute' : 'fixed')
-  icon.style.cssText =
-    'position:static;transform:none;aspect-ratio:1;width:33px;height:33px;opacity:1;pointer-events:none;filter:drop-shadow(0 1px 2px #080812a8)'
   button.append(icon)
   parent.append(button)
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
@@ -245,8 +240,6 @@ export function turnControl(parent, change, hosted = false) {
     clearTimeout(timer)
   }
   if (!gl) button.textContent = '↶'
-  button.onpointerenter = () => (button.style.background = '#ffffff15')
-  button.onpointerleave = () => (button.style.background = 'transparent')
   // Keep keyboard focus and the current run inside the game on a mouse click.
   button.onpointerdown = (e) => e.preventDefault()
   button.onmousedown = (e) => e.preventDefault()

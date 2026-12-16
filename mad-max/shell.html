@@ -42,7 +42,7 @@
         width:min(100vw,56.25dvh);
         margin-inline:auto;
       }
-      canvas {
+      main > canvas {
         position: absolute;
         inset: 0;
         display: block;
@@ -137,7 +137,7 @@
       #end p {
         margin: 2.2vh 0 0;
       }
-      body:has(#end.on:not([data-wreck])) main canvas {
+      body:has(#end.on:not([data-wreck])) main > canvas {
         filter: brightness(0.58);
       }
       #hud {
@@ -239,6 +239,19 @@
     #select button {font:700 min(9.8cqw,6cqh)/1 Arial;padding:0 .29em .14em}
     #vehicle {text-align:center;min-width:42cqw}
     #sky {position:absolute;top:max(2.5cqh,env(safe-area-inset-top));left:3cqw;padding:8px;font-size:min(4.54cqw,2.8cqh);letter-spacing:.055em}
+    main {--turn-right:max(3cqw,env(safe-area-inset-right),9px)}
+    .madmax-turn {
+      position:absolute;z-index:10;display:grid;place-items:center;
+      right:var(--turn-right);top:max(2.5cqh,env(safe-area-inset-top));
+      width:46px;height:44px;min-width:46px;pointer-events:auto;
+    }
+    .madmax-turn canvas {
+      display:block;width:37px;height:37px;pointer-events:none;
+      filter:drop-shadow(0 1px 1px #100e11d9) drop-shadow(0 0 3px #0807129c);
+    }
+    .madmax-turn:focus-visible {outline:2px solid white;outline-offset:-2px;border-radius:8px}
+    .madmax-turn:hover canvas {scale:1.05}
+    main:has(.madmax-turn) #best {right:calc(var(--turn-right) + 46px)}
     #garage {margin-top:2.6cqh;font-size:min(5cqw,3.4cqh)}
     #best {position:absolute;top:max(2.5cqh,env(safe-area-inset-top));right:3cqw;display:grid;align-items:center;margin:0;min-height:44px;padding:8px;font-size:min(4.54cqw,2.8cqh);letter-spacing:.055em}
     #record {font-size:clamp(16px,min(7cqw,4.4cqh),38px);letter-spacing:.05em}
@@ -255,7 +268,9 @@
     @media (orientation:landscape) {
       html.desktop:not(.upright) #sky,html.desktop:not(.upright) #best {top:max(8px,calc(1.5vh + 1px))}
       html.desktop:not(.upright) #sky {left:calc(2vw + 56px)}
-      html.desktop:not(.upright) #best {right:calc(2vw + 56px)}
+      html.desktop:not(.upright) main {--turn-right:max(2vw,env(safe-area-inset-right),9px)}
+      html.desktop:not(.upright) .madmax-turn {top:max(8px,calc(1.5vh + 1px))}
+      html.desktop:not(.upright) main:has(.madmax-turn) #best {right:calc(var(--turn-right) + 48px)}
     }
     </style>
   </head>

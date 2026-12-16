@@ -1,17 +1,31 @@
 // Launcher adapter for Violet's 360 × 800 glass. The iframe never gets
 // recreated, navigated or reparented when turning the handset.
-import { turnControl } from './turn.js'
 export function desktopTurn({ stage, glass, rig, frame, draw, reduced }) {
   let progress = 0,
     job = 0,
     closing = false
-  const control = turnControl(stage, toggle, true)
+  // The button travels with the app inside the glass. Only the active
+  // game frame can request the host's handset animation.
+  function notify(wide) {
+    frame.contentWindow?.postMessage({ type: 'violet:madmax-orientation', wide }, '*')
+  }
+  function request(e) {
+    if (
+      e.source !== frame.contentWindow ||
+      e.data?.type !== 'violet:madmax-turn' ||
+      typeof e.data.wide !== 'boolean'
+    )
+      return
+    toggle(e.data.wide)
+  }
+  window.addEventListener('message', request)
+  notify(false)
   const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
   const px = (x) => x + 'px'
   function toggle(next) {
     if (closing) return
     cancelAnimationFrame(job)
-    control.update(next)
+    notify(next)
     const t0 = performance.now(),
       from = progress,
       to = +next
@@ -21,7 +35,7 @@ export function desktopTurn({ stage, glass, rig, frame, draw, reduced }) {
       progress = from + (to - from) * t
       draw()
       if (t < 1) job = requestAnimationFrame(tick)
-      else if (stage.getRootNode().activeElement !== control.button) frame.focus({ preventScroll: true })
+      else if (stage.getRootNode().activeElement !== frame) frame.focus({ preventScroll: true })
     }
     tick(t0)
   }
@@ -95,14 +109,13 @@ export function desktopTurn({ stage, glass, rig, frame, draw, reduced }) {
     apply,
     close() {
       cancelAnimationFrame(job)
-      control.button.hidden = true
-      control.button.style.display = 'none'
+      window.removeEventListener('message', request)
       closing = true
     },
     destroy() {
       cancelAnimationFrame(job)
       resize(false, null, 0)
-      control.destroy()
+      window.removeEventListener('message', request)
     },
   }
 }

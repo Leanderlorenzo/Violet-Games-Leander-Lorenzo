@@ -1,8 +1,8 @@
 # MAD MAX
 
-[Play MAD MAX on Violet](https://violet-phone-studio.leanderlorenzo.chatgpt.site/?app=madmax&intro=0) or open `index.html` in a WebGL 2 browser. The game runs offline, with its models, typeface and audio embedded. Desktop starts in portrait. Click the moving phone in the top right to open landscape across the window, then click again to turn back. On mobile, rotate the device. The War Rig is the starting vehicle.
+[Play MAD MAX on Violet](https://violet-phone-studio.leanderlorenzo.chatgpt.site/?app=madmax&intro=0) or open `index.html` in a WebGL 2 browser. The game runs offline, with its models, typeface and audio embedded. Desktop starts in portrait. Click the moving phone inside the game’s top-right corner to open landscape across the window, then click again to turn back. On mobile, rotate the device. The War Rig is the starting vehicle.
 
-Violet uses the same turn control as the standalone build. The launcher calls `violet-turn.js` to rotate the handset around its screen centre and resize the existing game frame in place.
+The game draws the desktop turn control inside its own screen in both builds. The launcher calls `violet-turn.js` to rotate the handset around its screen centre and resize the existing game frame in place.
 
 ## How to play
 
