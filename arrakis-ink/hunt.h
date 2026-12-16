@@ -350,7 +350,7 @@ static void simulate(float dt){
  float aim=bounded(((keys&2)?1:0)-((keys&1)?1:0)+finger,-1,1);
  float rate=2.05f/(1+.092f*girth);
  float gas=(keys&4)?1:(keys&8)?-1:grip;
- turn=mix(turn,aim*(cinematicRide()?.12f:ride.mode==ASTRIDE?.49f:1)*rate*(1-.24f*leap),dt*(aim==0?15:10));
+ turn=mix(turn,aim*(cinematicRide()?.12f:ride.mode==ASTRIDE?.49f:1)*rate*(1-.24f*leap),dt*(touch&&aim==0?22:aim==0?15:10));
  heading=skirt(angle(heading+dt*turn),head,34+6*girth,dt*3.85f);
  huntYaw=angle(huntYaw+angle(heading-huntYaw)*dt*7.8f);
  shownSize+=dt*(mass-shownSize)*4.8f;
@@ -359,7 +359,7 @@ static void simulate(float dt){
  shake=max(0,shake-dt*2.96f);chew=max(0,chew-dt*2.46f);swell=max(0,swell-dt*.69f);
  banner=max(0,banner-dt);till=max(0,till-dt);warning=max(0,warning-dt);streakTime-=dt;
  int down=held||(keys&16);
- rideStep(dt,aim,down);
+ rideStep(dt,touch&&pressed?padX:aim,down);
  int resisting=onBack()||(ride.mode==FLUNG&&ride.phase<.55f);
  if(resisting){down=0;diving=0;charge=burst=0;}
  if(down&&burst<=0){

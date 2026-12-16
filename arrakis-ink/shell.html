@@ -28,12 +28,24 @@
  }
  // Keep the last complete bitmap on screen until its successor is ready.
  let pixelW=0,pixelH=0,resizeDue=true,painted=false;
+ // Hold the display and type at device density. Only scene shading
+ // adapts under sustained load, with a floor of one real scene sample
+ // per logical pixel on the 360 x 800 Violet glass.
+ let bestScale=1,floorScale=1;
  function resize(){
   resizeDue=false;
   const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight;
-  const cap=touch?(g.status(0)===0?880000:540000):(g.status(0)===0?1550000:830000);
-  const ratio=Math.min(1920/width,1440/height,Math.sqrt(cap/width/height),devicePixelRatio)*scale;
+  if(!width||!height){resizeDue=true;return}
+  const cap=touch?2100000:(g.status(0)===0?1550000:830000);
+  const ratio=Math.min(1920/width,(touch?2160:1440)/height,Math.sqrt(cap/width/height),devicePixelRatio)*(touch?1:scale);
   const w=Math.max(160,Math.round(ratio*width)),h=Math.max(160,Math.round(ratio*height));
+  bestScale=Math.min(1,Math.sqrt(1180000/(w*h)));
+  floorScale=Math.min(1,Math.max(.34,380/Math.min(w,h)));
+  if(touch){
+   const start=Math.min(bestScale,Math.sqrt(728000/(w*h)));
+   scale=Math.max(floorScale,Math.min(bestScale,scale===1?start:scale));
+  }
+  g.sceneScale(touch?scale:1);
   if(w===pixelW&&h===pixelH)return;
   pixelW=w;pixelH=h;g.size(w,h);image=null;
  }
@@ -149,6 +161,7 @@
   const dt=last?Math.min(.12,(t-last)*.001):.0167;
   if(prev===0&&mode===1){scale=1;slow=fast=0;resizeDue=true;last=0;}
   if(resizeDue)resize();
+  if(resizeDue)return;
   if(image&&mode>=2&&dt<.0985)return;
   const changedMode=mode!==prev;
   if(mode===0&&image&&dt<.0985)return;
@@ -167,6 +180,17 @@
   if(t-idle>1700&&mode===1)document.body.classList.add('idle');else document.body.classList.remove('idle');
   if(mode===1){
    const cost=performance.now()-start;
+   if(touch){
+    // Hysteresis prevents visible hunting on uneven animation frames.
+    slow=cost>31?slow+1:Math.max(0,slow-.65);
+    fast=cost<19?fast+1:Math.max(0,fast-2);
+    if(slow>=8&&scale>floorScale){
+     scale=Math.max(floorScale,scale*.88);g.sceneScale(scale);slow=fast=0;
+    }else if(fast>=66&&scale<bestScale){
+     scale=Math.min(bestScale,scale*1.09);g.sceneScale(scale);slow=fast=0;
+    }
+    return;
+   }
    slow=cost>22?slow+1:Math.max(0,slow-.45);
    fast=cost<10?fast+1:Math.max(0,fast-2);
    if(slow>9&&scale>.52){scale*=.87;resizeDue=true;slow=fast=0}

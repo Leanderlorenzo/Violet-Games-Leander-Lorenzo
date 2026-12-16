@@ -69,7 +69,9 @@ async function mobilePage(){
  assert.equal(core.status(0),1);assert(core.status(5)>.96);
  send('pointerup',167,678);frames(10);assert(core.status(6)>.9);
  send('pointerdown',182,631);send('pointermove',237,610);frames(9);
- assert(core.status(2)>.42);
+ // A 55 px correction for 450 ms used to swing through 0.55 radians.
+ assert(core.status(2)>.25&&core.status(2)<.33);
+ assert(canvas.width>=780&&canvas.height>=1578);
  canvas.clientWidth=789;canvas.clientHeight=390;events.resize();frames(4);
  assert(canvas.width>canvas.height);
  canvas.clientWidth=390;canvas.clientHeight=789;events.resize();frames(2);
@@ -83,5 +85,5 @@ async function mobilePage(){
  const dist=core.status(4);events.pagehide();assert(store.size);
  const again=await mobilePage();
  assert(Math.abs(again.core.status(4)-dist)<.6);assert.equal(again.core.status(26),1);
- console.log('Page controls OK. Thumbstick, touch isolation, rotation, pause, eclipse and persisted hunt.');
+ console.log('Page controls OK. Gentle steering, touch isolation, rotation, pause, eclipse and persisted hunt.');
 }

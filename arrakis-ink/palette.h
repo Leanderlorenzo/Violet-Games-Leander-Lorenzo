@@ -41,9 +41,12 @@ static void inkSky(int cover){
   float center=sat(.85f-.83f*sq(horiz-.097f)+.19f*cs(bearing+.16f));
   float da=angle(bearing-az);
   int limit=cover?min(H,paperY[x]+1):min(H,floors[x]);
-  for(int y=0;y<limit;y++){
+  // The sky wash varies slowly along a ray. Sample it in short spans,
+  // retaining the full-resolution mask of rocks, craft and eclipses.
+  int stride=mobilePass&&!(atten>0&&absf(da)<.16f&&alt>0)?6:1;
+  for(int y=0;y<limit;y+=stride){
    int p=y*W+x;
-   if(media[p]!=AIR)continue;
+   if(stride==1&&media[p]!=AIR)continue;
    float v0=cover?y/skyH:1-(HZ-y)/skyH;
    float a=field(horiz*21+2*t,v0*46+13+horiz*3)*.0074f+.5f;
    U c=0;
@@ -66,7 +69,7 @@ static void inkSky(int cover){
     float weight=atten*ramp(.003f,.072f,alt)*ramp(.16f,.086f,absf(da))*ramp(.16f,.086f,absf(h-alt));
     if(weight>0)c=blend(c,tone(starLight(pigment(c),da,h,solarTime)),weight);
    }
-   page[p]=c|0xff000000;
+   for(int v=0;v<stride&&y+v<limit;v++,p+=W)if(media[p]==AIR)page[p]=c|0xff000000;
   }
  }
  if(!cover&&atten>.15f)stars(solarTime,HZ*.88f);

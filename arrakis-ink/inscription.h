@@ -187,7 +187,7 @@ static inline float sampleNib(const Deposit *g,float x,float y){
  int i=x,j=y;g+=i+ROW*j;
  return (mix(mix(g[0].distance,g[1].distance,x-i),mix(g[ROW].distance,g[ROW+1].distance,x-i),y-j)-128)*(1.f/15);
 }
-static B lettering[MAXW*MAXH];
+static B lettering[PIXELS];
 static void inscription(float x,float y,float px,float tracking,const char*s,int display,int align,float opacity,U c,float limit){
  if(!s[0]||opacity<.002f)return;
  float h=px*(display?.782f:.785f);
@@ -274,7 +274,7 @@ static void inscription(float x,float y,float px,float tracking,const char*s,int
  U backdrop=darkText?ivory:coal;
  for(int j=Y;j<Btm;j++)for(int i=L;i<R;i++){
   int p=j*W+i,a=lettering[p];
-  int onHull=halo&&(media[p]==COCKLE||media[p]==KEEL);
+  int m=halo?surfaceAt(i,j):0,onHull=m==COCKLE||m==KEEL;
   if(halo&&j>Y&&j<Btm-1&&i>L&&i<R-1){
    int e=max(max(lettering[p-1],lettering[p+1]),max(lettering[p-W],lettering[p+W]));
    if(e>a)page[p]=over(page[p],onHull?coal:backdrop,(e-a)*(onHull?.87f:darkText?.62f:.88f));

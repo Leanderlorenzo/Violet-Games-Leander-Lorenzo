@@ -300,21 +300,22 @@ void contact(int type,float x,float y){
   float r=padRadius(),dx=(x-stickX)/r,dy=(y-stickY)/r;
   // Let each axis follow long drags independently. A long dive should
   // leave the same amount of lateral steering as a shallow one.
-  dx=bounded(dx,-1.10f,1.10f);
+  dx=bounded(dx,-1.18f,1.18f);
   dy=bounded(dy,-1.18f,1.18f);
   stickX=x-dx*r;stickY=y-dy*r;
   float across=absf(dx);
   // Ignore a little side drift when the thumb is pulling straight down.
-  float dead=.085f+.058f*ramp(.28f,.94f,absf(dy));
-  float amount=sat((across-dead)/(.845f-dead));
-  float steer=dx>0?amount:-amount;
-  finger=steer*(.53f+.47f*amount);
+  float dead=.112f+.071f*ramp(.24f,.94f,absf(dy));
+  float amount=sat((across-dead)/(1.105f-dead));
+  float steer=(dx>0?amount:-amount)*(.64f+.36f*amount);
+  // Keep fine thumb motion gentle. Give the rider the full gesture
+  // even though the worm now turns less for the same sideways drag.
+  finger=.70f*steer;
   grip=sat((-dy-.16f)*1.48f);
   // Prefer turning on shallow diagonals. Keep a deliberate dive engaged
   // while correcting the heading, until the thumb returns or lifts.
-  held=dy>(onBack()?(held?.16f:.46f):held?.27f:max(.525f,.61f*across));
-  float pull=dy/.87f,bounds=max(1,root(steer*steer+pull*pull));
-  padX=steer/bounds;padY=pull/bounds;
+  held=dy>(onBack()?(held?.16f:.46f):held?.27f:max(.525f,.61f*min(1.10f,across)));
+  padX=steer;padY=dy;
   return;
  }
  float m=min(W,H);
@@ -323,6 +324,33 @@ void contact(int type,float x,float y){
  grip=sat((yy-.03f)*4.2f);
  held=yy<-(held?.085f:.139f);
  lastX=x-bounded(xx,-.21f,.21f)*m;
+}
+// Reconstruct the moving scene before lettering. Both axes sample at
+// pixel centres. A short eased filter keeps narrow ink strokes distinct.
+// Descending rows and two cached scanlines permit an in-place resolve.
+static void resolve(int w,int h){
+ static U row[2][MAXW];
+ static int slot[MAXW],weight[MAXW];
+ int seen[2]={-1,-1};
+ if(W==w&&H==h)return;
+ loop(x,w){
+  float s=max(0,(x+.5f)*W/w-.5f);
+  int a=min((int)s,W-2);
+  slot[x]=a;weight[x]=256*ease(s-a);
+ }
+ for(int y=h-1;y>=0;y--){
+  float t=max(0,(y+.5f)*H/h-.5f);
+  int j=min((int)t,H-2),b=256*ease(t-j);
+  for(int k=j;k<=j+1;k++){
+   int p=k&1;
+   if(seen[p]==k)continue;
+   seen[p]=k;const U*in=page+k*W;U*out=row[p];
+   loop(x,w){int a=slot[x];out[x]=over(in[a],in[a+1],weight[x]);}
+  }
+  U *out=page+y*w,*lo=row[j&1],*hi=row[1-(j&1)];
+  loop(x,w)out[x]=over(lo[x],hi[x],b);
+ }
+ layout(w,h);
 }
 void advance(float dt){
  if(mode<PAUSE){
@@ -335,8 +363,15 @@ void advance(float dt){
   remember();
  }
  penFrame(dt);
+ int w=W,h=H;
+ if(touch&&!webTurns&&detail<1){
+  layout(max(160,fl(w*detail+.5f)),max(160,fl(h*detail+.5f)));
+ }
+ renderW=W;renderH=H;mobilePass=touch&&!webTurns&&mode!=COVER;
  compose(mode==COVER);
  illustrate(mode==COVER);
+ resolve(w,h);
+ pen=bounded(min(W/562.f,H/536.f),.69f,3.5f);
  hud();violetText();
 }
 U* pixels(void){
@@ -348,6 +383,6 @@ U* pixels(void){
  return page;
 }
 float status(int i){
- float stats[]={mode,mass,heading,total(),distRun,dive,leap,eye,mute,reduced,level,eaten[3],eaten[4],eaten[5],target,head.x,head.z,speed,chain,now,threat,quarry,eaten[RIVAL],dying,banner,solarTime,phaseOfDay,scene.type,scene.phase,touch,finger,grip,held,pulseId,rigPulse.audible,rigPulse.heavy,rigPulse.power,rigPulse.yaw,rigPulse.distance,rigPulse.scent,rigPulse.i,COUNT(worms),vessel.active,vessel.landed,vessel.age,ride.mode,ride.slip,ride.distance,ride.effort,ride.phase,girth,ride.serial,panel,saveSize,noHud};
+ float stats[]={mode,mass,heading,total(),distRun,dive,leap,eye,mute,reduced,level,eaten[3],eaten[4],eaten[5],target,head.x,head.z,speed,chain,now,threat,quarry,eaten[RIVAL],dying,banner,solarTime,phaseOfDay,scene.type,scene.phase,touch,finger,grip,held,pulseId,rigPulse.audible,rigPulse.heavy,rigPulse.power,rigPulse.yaw,rigPulse.distance,rigPulse.scent,rigPulse.i,COUNT(worms),vessel.active,vessel.landed,vessel.age,ride.mode,ride.slip,ride.distance,ride.effort,ride.phase,girth,ride.serial,panel,saveSize,noHud,renderW,renderH};
  return (U)i<COUNT(stats)?stats[i]:0;
 }

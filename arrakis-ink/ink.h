@@ -148,7 +148,8 @@ static void duneEdges(int cover){
    if(media[k+W*n]==SAND)page[k+W*n]=blend(page[k+W*n],clay[6],light*ramp(3*pen,0,n));
  }
  if(cover)return;
- for(int x=0;x<W;x++)for(int y=max(2,floors[x]+2);y<H;y++){
+ for(int y=2;y<H;y++)for(int x=0;x<W;x++){
+  if(y<floors[x]+2)continue;
   int k=y*W+x;
   if(media[k]!=SAND||media[k-W]!=SAND||depth[k]<.003f||depth[k]<depth[k-W]*1.25f)continue;
   float a=ramp(1.2f,1.84f,depth[k]/max(depth[k-W],.000001f));
@@ -223,10 +224,30 @@ static void windMarks(int cover){
  }
 }
 #include "spice.h"
+// Cache the daylight ramp once per frame instead of re-evaluating
+// the whole palette for each wind ripple. Depth is quantized only for
+// the low-frequency light and haze, never for silhouettes or collisions.
+static U sandLight[65][256];
+static float fogDepth[1025],fogGust[1025];
+static void mobileLight(void){
+ loop(j,65)loop(l,256){
+  float v=l<42?l/42.f:l<112?1+(l-42)/43.f:l<169?2.63f+.044f*(l-112):5.14f+.018f*(l-169);
+  v+=mix(1.41f*j/64,.63f,amber);
+  int b=bounded(v,0,5);
+  float f=v-b;
+  sandLight[j][l]=blend(clay[b],clay[b+1],.63f*f+.37f*ramp(.39f,.61f,f));
+ }
+ loop(j,1025){
+  float z=j*(1.f/8192.f),fog=ramp(.018f,.0012f,z),fall=1-.86f*solar;
+  fogDepth[j]=fall*fog*mix(.56f,.8f,amber);
+  fogGust[j]=fall*(1-amber)*.42f*ramp(.096f,.009f,z);
+ }
+}
 static void illustrate(int cover){
  prepareField(cover);
  preparePaint(cover);inkSky(cover);
  if(!cover)loop(x,W)paperY[x]=floors[x];
+ if(mobilePass)mobileLight();
  loop(y,H)loop(x,W){
   int k=y*W+x,m=media[k];U c=page[k];
   if(m==AIR)continue;
@@ -236,6 +257,9 @@ static void illustrate(int cover){
     if(cover){
      int ramp16=mist[k],t=ramp16>>4;
      c=ramp16==110?lightSet.haze:ramp16==120?blend(clay[2],lightSet.haze,.6f):t>=6?clay[6]:over(clay[t],clay[t+1],(ramp16&15)*16);
+    }else if(mobilePass){
+     int slice=(int)(.5f+64*ramp(.026f,.13f,depth[k]));
+     c=sandLight[slice][l];
     }else{
      // A small amount of wet colour between the seven ochre tones
      // keeps the transition off the long face of each dune.
@@ -251,6 +275,15 @@ static void illustrate(int cover){
     }
     if(!cover){
      c=spiceSand(c,x,y,depth[k]);
+     if(mobilePass){
+      int z=(int)min(1024,depth[k]*8192+.5f);
+      float fog=fogDepth[z];
+      if(fogGust[z]>0){
+       float gust=field((x&~3)*.008f+now*.35f,y*.13f+now*.13f)*.006f+.45f;
+       fog+=fogGust[z]*gust;
+      }
+      c=blend(c,lightSet.haze,fog);break;
+     }
      float fog=ramp(.018f,.0012f,depth[k]);
      if(amber<1){
       float gust=field(x*.008f+now*.35f,y*.13f+now*.13f)*.006f+.45f;

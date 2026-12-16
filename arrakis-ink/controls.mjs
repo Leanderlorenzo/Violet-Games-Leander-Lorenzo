@@ -59,11 +59,14 @@ async function test(pointer,points,calm=false) {
  ptr('down',180,600);frame();assert(s(29)===1);
  const move=(x,y)=>ptr('move',180+x,600+y);
  move(3,1);assert(s(30)===0);
- move(25,0);assert(s(30)>.32&&s(30)<.47);
- move(47,24);assert(s(30)>.95&&!s(32));
+ move(6,0);assert.equal(s(30),0);
+ move(25,0);assert(s(30)>.16&&s(30)<.21);
+ move(-25,0);assert(s(30)<-.16&&s(30)>-.21);
+ move(63,0);assert(Math.abs(s(30)-.7)<.0001);
+ move(47,24);assert(s(30)>.42&&s(30)<.49&&!s(32));
  move(4,30);assert(s(32)===1&&s(30)===0);
  move(4,180);assert(s(30)===0&&s(32)===1);
- move(51,180);assert(s(30)>.96&&s(32)===1);
+ move(51,180);assert(s(30)>.48&&s(30)<.56&&s(32)===1);
  move(0,134);assert(s(32)===1&&s(30)===0);
  ptr('up',180,734);assert(s(32)===0&&s(30)===0);
  key('KeyD');assert.equal(s(29),0);key('KeyD',false);

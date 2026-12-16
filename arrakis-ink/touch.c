@@ -13,16 +13,16 @@ static void ticks(int ticks){
 }
 static void touchMenuItem(int id){
  Region a=menuArea(id);assert(a.w>0);
- touchSample(1,2*a.x,SAFE+2*a.y);touchSample(3,2*a.x,SAFE+2*a.y);
+ touchSample(1,a.x,SAFE+a.y);touchSample(3,a.x,SAFE+a.y);
 }
 int main(void){
- size(LW,LH);boot(1,0);
+ size(LW,LH);boot(1,0);sceneScale(.686f);
  static U fb[SW*SH+1];
  advance(.016f);present(fb,SW);
  assert(fb[SAFE*SW-1]==0&&fb[SH*SW]==0);
  loop(i,LH)loop(j,LW){
-  assert(fb[(SAFE+2*i)*SW+2*j]==page[i*LW+j]);
-  assert(fb[(SAFE+2*i+1)*SW+2*j+1]==page[i*LW+j]);
+  assert(fb[(SAFE+i)*SW+j]==page[i*LW+j]);
+  assert((page[i*LW+j]>>24)==255);
  }
  touchSample(1,350,800);touchSample(3,350,800);ticks(61);
  assert(mode==PLAY&&dive==0);
@@ -35,7 +35,7 @@ int main(void){
  printf("Joined six drag sections into one dive with %.2f charge.\n",charge);
  ticks(33);assert(leap>.79f&&dive<.07f);
  ticks(60);touchSample(1,348,1107);touchSample(2,510,1108);ticks(33);
- assert(heading>.42f);
+ assert(heading>.42f&&heading<.8f);
  touchSample(3,510,1108);ticks(12);assert(!pressed&&finger==0);
  touchSample(1,660,112);assert(mode==PAUSE);
  touchMenuItem(OPTIONS);touchMenuItem(SKY_SETTING);assert(phaseOfDay==1);touchMenuItem(RETURN_MENU);touchMenuItem(PRIMARY);assert(mode==PLAY);

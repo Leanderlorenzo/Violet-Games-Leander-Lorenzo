@@ -283,7 +283,10 @@ static void landscape(void){
      float prevq=1/prev;
      float start=min(1,(l-yt)*invy),dc=(prevq-q)*invy,d=q+(prevq-q)*start;
 
-     for(int y=l;y<e;y++,d+=dc){
+     // Reuse the smooth ripple term along short spans on phone screens.
+     // The terrain silhouette and depth are still evaluated on every row.
+     int hop=mobilePass&&q>.01538f&&e-l>=4?2:1;
+     for(int y=l;y<e;y+=hop,d+=hop*dc){
       float f=sat((y-yt)*invy);
       float dist=1/d;
       float xx=cam.x+dist*wx,zz=cam.z+dist*wz;
@@ -309,6 +312,11 @@ static void landscape(void){
       int k=y*W+x;
       page[k]=tone(c);media[k]=SAND;
       depth[k]=d;
+      if(hop==2&&y+1<e){
+       depth[k+W]=d+dc;media[k+W]=SAND;
+       c.y+=(c1.y-c0.y)*(sat(f+invy)-f);
+       page[k+W]=tone(c);
+      }
      }
      floors[x]=l;
     }

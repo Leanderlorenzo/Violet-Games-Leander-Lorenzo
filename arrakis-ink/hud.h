@@ -46,34 +46,34 @@ static void bearing(V to,const char*what,int isWorm,float size){
  put(what);put("    ");num((int)len(to));put(" M");
  if(a>.066f)put(a>.82f?"   >>":"   >");
 }
-// Ray-shaded recessed metal dish and rounded moving cap. The same radius
-// drives the input thresholds, including the pull-down detent.
+// A short bearing line, visible only during a drag. Leave the desert
+// clear at rest and keep the active bearing above the player's thumb.
+static float thumbY(void){
+ float u=min(W,H)/360.f;
+ return bounded(stickY+min(0,padY)*padRadius()-61*u,.38f*H,H-65*u);
+}
 static void thumbstick(void){
- if(!touch||mode!=PLAY||noHud||dying>0)return;
- float r=padRadius();
- float x=pressed?stickX:wide?W*.154f:CX;
- float y=pressed?stickY:wide?H*.767f:H*.837f;
- float alpha=pressed?.93f:.62f;
- float cx=x+.71f*r*padX,cy=y+.71f*r*padY;
- for(int j=max(0,y-r*1.21f);j<min(H,y+r*1.21f);j++)for(int i=max(0,x-r*1.21f);i<min(W,x+r*1.21f);i++){
-  float dx=(i-x)/r,dy=(j-y)/r,d=root(dx*dx+dy*dy);
-  float u=(i-cx)/(.356f*r),w=(j-cy)/(.356f*r),m=root(u*u+w*w);
+ if(!touch||!pressed||mode!=PLAY||noHud||dying>0)return;
+ float u=min(W,H)/360.f,span=32*u;
+ float x=bounded(stickX,span+15*u,W-span-15*u),y=thumbY();
+ float bead=x+span*padX;
+ U dark=0x342319,light=0xfff5d9;
+ float alpha=ramp(0,.105f,absf(padX)+absf(padY));
+ if(alpha<=0)return;
+ // Two tapered edges keep the same fine line visible in both light and shade.
+ for(int j=max(0,y-6*u);j<min(H,y+7*u);j++)for(int i=max(0,x-span-7*u);i<min(W,x+span+7*u);i++){
+  float dx=(i-x)/u,dy=(j-y)/u,offset=(i-bead)/u;
+  float t=ramp(33,22,absf(dx)),r=root(sq(offset)+sq(dy));
+  float rail=ramp(1.02f,.12f,absf(dy));
+  float dip=ramp(1.62f,.52f,absf(dy-.52f));
   U c=page[j*W+i];
-  float jitter=.019f*sn(11*dx+9*dy)+.012f*sn(24*dx-17*dy)+.00043f*flow[ix(i,j)];
-  float t=d+jitter;
-  c=blend(c,cream,.26f*alpha*ramp(1,.88f,t));
-  if(t>.82f&&t<1.1f){
-   float ring=ramp(.057f,.016f,absf(t-.941f));
-   U edge=dy>.68f&&absf(dx)<.37f&&held?cream:atten>.45f?cream:lead;
-   c=blend(c,edge,alpha*ring);
-   if(held&&dy>.48f)c=blend(c,lead,alpha*ramp(.048f,.018f,absf(t-.846f))*charge);
-  }
-  m+=2*jitter;
-  if(m<1.16f){
-   U cap=blend(cream,0xabc8a2,ramp(.29f,.44f,u+.6f*w));
-   c=blend(c,blend(cap,lead,ramp(.70f,.84f,m)),alpha*ramp(1.09f,.96f,m));
-  }
-  page[j*W+i]=c;
+  c=blend(c,dark,t*dip*.56f*alpha);
+  c=blend(c,light,t*rail*.87f*alpha);
+  float rim=ramp(5.18f,3.86f,r),cap=ramp(4.12f,3.24f,r);
+  U bone=blend(light,held?0xffbe65:0xd5b98f,.44f*ramp(-2,3,dy+.23f*offset));
+  if(held)bone=blend(bone,0xffd086,.75f*charge);
+  c=blend(c,dark,.84f*rim*alpha);
+  page[j*W+i]=blend(c,bone,cap*alpha);
  }
 }
 #include "tracker.h"
@@ -189,7 +189,9 @@ static void hud(void){
  }
  if(till>0){
   float k=ramp(1.46f,1.07f,till),t=ramp(0,.49f,till);
-  float y=(wide?.542f:.512f)*H-(k*27+(1.46f-till)*9)*u;
+  // Keep the catch label off the worm's crest on a tall touch display.
+  float lane=touch&&!wide?(banner>0?.438f:.326f):(wide?.542f:.512f);
+  float y=lane*H-(k*27+(1.46f-till)*9)*u;
   indexBuf=0;put("+");decimal(lastMass);put(" M");
   U hit=ink(4,CX,y,119*u);
   label(CX,y,(26+9*(1-k))*u,1.64f*u,textBuf,0,1,t,hit);
@@ -201,11 +203,15 @@ static void hud(void){
   return;
  }
  thumbstick();
- float bottom=touch&&!wide?H*.951f:H-42*u;
+ float bottom=touch&&!wide?H*.891f:H-42*u;
+ if(touch&&pressed){
+  if(!diving||learned)return;
+  bottom=thumbY()-min(W,H)*.061f;
+ }
  U help=ink(5,CX,bottom,283*u);
  if(diving)label(CX,bottom,small,2.12f*u,charge>.95f?"RELEASE TO BREACH":"DIVING",0,1,1,help);
- else if(elapsed<4.1f)label(CX,bottom,small,1.69f*u,touch?"SLIDE LEFT OR RIGHT TO STEER":"A D   STEER      W S   SPEED",0,1,ramp(4.1f,3.4f,elapsed),help);
- else if(!learned&&elapsed<13)label(CX,bottom,small,1.39f*u,touch?"PULL DOWN TO DIVE   /   RELEASE TO BREACH":"HOLD SPACE TO DIVE   /   RELEASE TO BREACH",0,1,ramp(5.5f,6.1f,elapsed)*ramp(13,12.4f,elapsed),help);
+ else if(elapsed<4.1f&&(!touch||!learned))label(CX,bottom,small,1.69f*u,touch?"SLIDE TO STEER":"A D   STEER      W S   SPEED",0,1,ramp(4.1f,3.4f,elapsed),help);
+ else if(!learned&&elapsed<13)label(CX,bottom,small,1.39f*u,touch?"PULL DOWN TO DIVE":"HOLD SPACE TO DIVE   /   RELEASE TO BREACH",0,1,ramp(5.5f,6.1f,elapsed)*ramp(13,12.4f,elapsed),help);
 }
 
 void studioLabels(void){studioFace=1;}

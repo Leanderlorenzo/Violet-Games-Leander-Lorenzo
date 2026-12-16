@@ -6,8 +6,8 @@ import {runInNewContext} from 'node:vm';
 const html=readFileSync(process.argv[2]||'dist/Arrakis.html','utf8');
 const script=html.split('<script>')[1].split('</script>')[0];
 async function play(touch,resume){
- let lastPaint=false,draws=0,callback,core,t=0,clock=0,load=29,cold=null,drops=[];
- let w=300,h=150,span=[],f=0,counts=[],ready=0;
+ let lastPaint=false,draws=0,callback,core,t=0,clock=0,load=40,cold=null,drops=[];
+ let w=300,h=150,span=[],f=0,counts=[],scene=[],ready=0;
  const events={};
  const on=(type,fn)=>events[type]=fn;
  const canvas={clientWidth:360,clientHeight:800,style:{},
@@ -21,7 +21,7 @@ async function play(touch,resume){
     for(let k=0;k<buf.data.length;k+=4*41){lo=Math.min(lo,buf.data[k]);hi=Math.max(hi,buf.data[k]);}
     span.push(hi-lo);
    }
-   lastPaint=true;clock+=load;draws++;counts.push(w);
+   lastPaint=true;clock+=load;draws++;counts.push(w);scene.push(core.status(55));
   }}}
  };
  const origin='https://studio.example';
@@ -58,7 +58,17 @@ async function play(touch,resume){
  canvas.clientWidth=390;canvas.clientHeight=780;events.resize();check('rotating');frame();
  const tested=counts.slice(1);
  console.log(touch?'touch':'keys',resume?'continue':'new', 'early contrast',span,'cleared after paint',drops,'resolutions',[...new Set(tested)]);
- assert(tested[10]<tested[0]&&tested[20]<tested[10]&&draws>24);
+ assert(draws>24);
+ if(touch){
+  // A busy device can vary the 3D resolution without ever degrading the HUD.
+  assert(tested[0]===720&&tested.slice(0,23).every(x=>x===720));
+  assert(scene[11]<scene[1]&&scene[21]<scene[11]);
+  for(let j=0;j<35;j++)frame();
+  assert(scene.at(-1)>=380&&w===780&&h===1560);
+  const low=scene.at(-1);load=8;
+  for(let j=0;j<71;j++)frame();
+  assert(scene.at(-1)>low&&w===780&&h===1560);
+ }else assert(tested[10]<tested[0]&&tested[20]<tested[10]);
  if(script.includes("notify('ready')"))assert.equal(ready,1);
  return drops.length===0&&span[0]>85;
 }
