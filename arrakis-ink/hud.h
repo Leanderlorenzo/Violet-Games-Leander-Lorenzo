@@ -14,48 +14,7 @@ static char* format(const char*s,int n,const char*t){
 #include "inscription.h"
 static void wash(U c,float op){int a=256*sat(op);loop(i,W*H)page[i]=over(page[i],c,a);}
 static int noHud,hover=-1,saveSize;
-static int tapZone(float x,float y){
- if(mode==CONFIRM)return y>H*.205f&&y<H*.49f?1:2;
- if(mode!=PAUSE)return 0;
- if(y<H*.26f)return 1;
- if(y>H*.837f)return x<CX?7:6;
- if(y>H*.676f)return x<W*.333f?3:x<W*.667f?4:5;
- return 0;
-}
-static void menu(void){
- float u=wide?max(.48f,unit):W/654.f,small=bounded(wide?17*u:22*u,10,42);
- wash(blend(lead,0x170e0c,.53f),.74f);
- if(mode==CONFIRM){
-  label(CX,H*.31f,55*u,5*u,"NEW HUNT?",1,1,1,ivory);
-  label(CX,H*.415f,small,2*u,"START AGAIN AT 18 M",0,1,1,ivory);
-  label(CX,H*.635f,small,2*u,"CANCEL",0,1,1,ivory);return;
- }
- label(CX,H*.146f,54*u,5*u,"RESUME",1,1,1,ivory);
- label(CX,H*.286f,small,1.5f*u,touch?"STEER LEFT OR RIGHT   /   UP TO SURGE":"A D   STEER      W S   SPEED",0,1,1,ivory);
- if(!wide){
-  label(CX,H*.349f,small,1.5f*u,touch?"PULL DOWN TO DIVE":"HOLD SPACE TO DIVE",0,1,1,ivory);
-  label(CX,H*.383f,small,1.5f*u,"RELEASE TO BREACH",0,1,.94f,ivory);
- }else label(CX,H*.359f,small,1.5f*u,touch?"PULL DOWN TO DIVE   /   RELEASE TO BREACH":"HOLD SPACE TO DIVE   /   RELEASE TO BREACH",0,1,1,ivory);
- if(!wide&&touch){
-  label(CX,H*.435f,small,1.46f*u,"HUNT SMALLER WORMS",0,1,1,0xffc17c);
-  label(CX,H*.476f,small,1.46f*u,"DIVE TO EVADE LARGER ONES",0,1,1,0xffc17c);
- }else if(!wide){
-  label(CX,H*.435f,small,1.46f*u,"V  CHANGE VIEW     C  FRONT VIEW",0,1,1,0xffc17c);
-  label(CX,H*.476f,small,1.46f*u,"H  HIDE HUD",0,1,1,0xffc17c);
- }else label(CX,H*.458f,small,1.5f*u,touch?"HUNT SMALLER WORMS   /   DIVE TO EVADE LARGER ONES":"V   CHANGE VIEW     C   FRONT VIEW     H   HIDE HUD",0,1,1,0xffc17c);
- if(!wide){
-  label(CX,H*.54f,small*.94f,.75f*u,"36 M TRUCKS    68 M HARVESTERS",0,1,.94f,ivory);
-  label(CX,H*.576f,small*.94f,.75f*u,"116 M HEAVIES",0,1,.94f,ivory);
- }else label(CX,H*.54f,small*.93f,.75f*u,"36 M TRUCKS   68 M HARVESTERS   116 M HEAVIES",0,1,.94f,ivory);
- indexBuf=0;num(total());put(" EATEN     ");num(largest);put(" BEST CHAIN     ");num((int)distRun);put(" M TRAVELLED");
- label(CX,H*(wide?.604f:.643f),small*.88f,1.49f*u,textBuf,0,1,.96f,ivory);
- label(W*.172f,H*.75f,small,1.7f*u,mute?"SOUND OFF":"SOUND ON",0,1,1,ivory);
- label(CX,H*.75f,small,1.7f*u,eye==2?"FRONT VIEW":eye?"FIRST PERSON":"CHASE VIEW",0,1,1,ivory);
- label(W*.825f,H*.75f,small,1.7f*u,reduced?"CALM CAMERA":"CAMERA SWAY",0,1,1,ivory);
- indexBuf=0;put(skyName[phaseOfDay]);put("   >");
- label(W*.277f,H*.91f,small,1.07f*u,textBuf,0,1,1,0xffcf94);
- label(W*.751f,H*.91f,small,2.0f*u,"NEW HUNT",0,1,1,0xffbc88);
-}
+#include "menu.h"
 // Measure the actual sky or land behind a label. Select warm bone or
 // brown-black ink with hysteresis so lettering survives changes in elevation.
 static float readings[8];static int bright[8];
@@ -152,8 +111,7 @@ static void hud(void){
   float tracking=(wide?.0094f:.0188f)*W;
   float px=W*(wide?min(.083f,.162f*H/W):min(.149f,.132f*H/W));
   label(x,y,px,tracking,"ARRAKIS",1,1,1,lead);
-  float s=wide?max(10,min(H*.023f,W*.0127f)):min(.035f*W,.023f*H);
-  label(x,y+min(.103f*H,px*1.06f),s,s*.184f,saveSize?"CONTINUE":touch?"TAP TO BEGIN":"PRESS SPACE TO BEGIN",0,1,.86f+.14f*sn(now*2.2f),lead);
+  primaryText();
   return;
  }
  if(mode==LOST){
@@ -163,7 +121,8 @@ static void hud(void){
   label(CX,H*.432f,19*u,1.92f*u,textBuf,0,1,1,ivory);
   indexBuf=0;num(total());put(" EATEN     /     ");num((int)distRun);put(" M TRAVELLED");
   label(CX,H*.51f,17*u,1.6f*u,textBuf,0,1,.88f,ivory);
-  label(CX,H*.714f,22*u,2.3f*u,touch?"TAP FOR A NEW HUNT":"SPACE   /   NEW HUNT",0,1,1,ivory);return;
+  if(!webTurns)seal(REPLAY,"NEW HUNT");
+  return;
  }
  if(webTurns&&mode==CONFIRM){
   wash(blend(lead,0x170e0c,.53f),.68f);
@@ -171,7 +130,7 @@ static void hud(void){
   label(CX,H*.55f,26*u,1.2f*u,"CURRENT PROGRESS WILL BE LOST",0,1,1,ivory);return;
  }
  if(mode>=PAUSE){menu();return;}
- if(noHud||scene.type||dying>0||(!reduced&&intro<.17f))return;
+ if(noHud||scene.type||dying>0||(!reduced&&intro<.07f))return;
  float edge=wide?38*u:W*.057f,base=wide?47*u:W*.102f;
  if(!wide)u=W/642.f;
  float small=max(10.8f,(wide?18.0f:22.5f)*u);
@@ -254,5 +213,5 @@ static void violetText(void){
  if(!studioFace||mode==PLAY||mode==CONFIRM)return;
  U c=mode==COVER?coal:ivory;
  inscription(W*.0556f,H*.0336f,W*.037f,W*.0032f,"HOME",0,0,1,c,W*.182f);
- if(mode!=LOST)inscription(W*.9444f,H*.0336f,W*.037f,W*.0032f,"CLASSIC",0,2,1,c,W*.225f);
+
 }

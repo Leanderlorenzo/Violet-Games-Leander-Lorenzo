@@ -19,14 +19,16 @@ static void steerCam(float dt){
  V p=ground(along(head,dir(huntYaw),-reach));
  float y=eye==2?max(head.y+1.45f*girth,p.y+.81f*girth):eye?p.y+1.36f+.42f*girth:mix(head.y,p.y,.34f)+2.8f+2.57f*girth;
  float minimum=p.y+(eye?.93f:1.42f);
- camY=max(minimum,mix(camY,y,min(1,dt*(eye?13:8.1f))));
+ // A zero-length tick seats the camera on the current dune before the
+ // first visible frame, including Continue and the reverse view.
+ camY=max(minimum,dt==0?y:mix(camY,y,min(1,dt*(eye?13:8.1f))));
  G=mix(G,head.y,dt*8.7f);
  float lift=0;
  for(int k=2;k<=6;k++){
   float top=spine(k,0).y-head.y;
   lift=max(lift,top-.88f*girth);
  }
- crest=mix(crest,lift,min(1,dt*(lift>crest?11:4)));
+ crest=dt==0?lift:mix(crest,lift,min(1,dt*(lift>crest?11:4)));
  float aim=.42f*leap+.56f*pulse-.26f*dive+.34f*sinGrow()-.118f*chew;
  camForce+=dt*((aim-camFloat)*102-12.8f*camForce);
  camFloat+=dt*camForce;
@@ -73,7 +75,7 @@ static void compose(int cover){
   p.y=max(p.y,sand(p.x,p.z)+.94f);
   if(eye==2)p=along(p,side(dir(huntYaw)),.62f*girth);
   float shakeX=shake*(sn(now*68)*.006f+.0035f*sn(now*113))*motion;
-  float entering=motion*max(sq(1-sat(intro*1.23f)),sq(afterglow/.57f));
+  float entering=motion*max(.175f*ramp(.77f,0,intro),sq(afterglow/.57f));
   if(eye==0){p.y+=entering*.89f;zoom-=entering*.17f;}
   float focal=min(H*(eye?.99f:.918f),W*(eye==2?1.31f:wide?.873f:.847f))*zoom;
   float hz=H*.44f;
@@ -181,7 +183,9 @@ static void resume(void){
  saveSize=1;mute=gameSave.quiet&1;eye=gameSave.view>=0&&gameSave.view<3?gameSave.view:0;reduced=gameSave.calm&1;
 }
 void restore(void){resume();}
+static void resetMenu(void){panel=REST;menuFocus(NOTHING,0);}
 static void begin(int fresh){
+ resetMenu();
  if(fresh)world=hash(world+seed+725);
  else if(saveSize)world=gameSave.landSeed;
  now=0;resetGame();mode=PLAY;noHud=0;
@@ -217,39 +221,64 @@ static void begin(int fresh){
   }
  }
  predatorLift=camSlide=camFloat=camForce=0;
- crest=0;G=head.y;camY=G+(eye?1.36f+.42f*girth:3.15f+2.41f*girth);
+ crest=0;G=head.y;steerCam(0);
  saveSize=0;accum=0;note(0,.56f);remember();
 }
 void boot(int mobile,int calm){
- waves();erosion();typeTime=0;typeMode=-1;printFace();solarTime=skyTurn=0;mode=COVER;saveSize=0;world=313;now=0;clearParticles();touch=mobile;reduced=calm;
+ resetMenu();waves();erosion();typeTime=0;typeMode=-1;printFace();solarTime=skyTurn=0;mode=COVER;saveSize=0;world=313;now=0;clearParticles();touch=mobile;reduced=calm;
  camera(v(0,sand(3,-10.6f)+1.12f,-21),0,wide?min(1.043f*H,.72f*W):min(.69f*H,1.39f*W),H*(wide?.648f:.619f));
  loop(i,93)dustStep(step,1);
 }
 void pauseGame(void){
- if(mode==PLAY)mode=PAUSE;
+ if(mode==PLAY){resetMenu();mode=PAUSE;}
  keys=pressed=held=0;padX=padY=finger=grip=0;remember();
 }
 static void view(int number){
  eye=number;camY=G+(eye==2?1.45f*girth:eye?1.36f+.42f*girth:3.15f+2.41f*girth);
 }
 static void toggleView(void){view(eye==0?1:0);}
+void menuAction(int id){
+ if(!menuArea(id).w)return;
+ menuFocus(NOTHING,0);
+ switch(id){
+  case PRIMARY:
+   if(mode==COVER)begin(0);
+   else {mode=PLAY;resetMenu();}
+   break;
+  case PAUSE_HUNT:pauseGame();return;
+  case INSTRUCTIONS:panel=GUIDE;break;
+  case OPTIONS:panel=PREFERENCES;break;
+  case RETURN_MENU:panel=REST;break;
+  case START_OVER:mode=CONFIRM;break;
+  case KEEP_HUNT:mode=PAUSE;resetMenu();break;
+  case REPLACE_HUNT:case REPLAY:begin(1);return;
+  case AUDIO_SETTING:mute=!mute;if(mute)resetSpatial();break;
+  case MOTION_SETTING:reduced=!reduced;break;
+  case SKY_SETTING:nextSky(eye==2?angle(huntYaw+PI+.146f):eye?heading:huntYaw);break;
+ }
+ remember();
+}
 void key(int k,int down){
  if(!down){keys&=~k;return;}
  if(mode==LOST){if(k==16||k==512)begin(1);return;}
  if(mode==COVER){if(k==32){mute=!mute;return;}begin(0);if(k>=16)return;}
  if(k==2048){nextSky(eye==2?angle(huntYaw+PI+.146f):eye?heading:huntYaw);remember();return;}
  if(k==32){mute=!mute;if(mute)resetSpatial();}
- if(k==64)toggleView();
- if(k==1024)view(eye==2?0:2);
+ if(mode==PLAY&&k==64)toggleView();
+ if(mode==PLAY&&k==1024)view(eye==2?0:2);
  if(k==128){
   if(mode==PLAY)pauseGame();
-  else if(mode==PAUSE)mode=PLAY;else mode=PAUSE;
+  else menuAction(mode==CONFIRM?KEEP_HUNT:panel==REST?PRIMARY:RETURN_MENU);
   return;
  }
- if(k==256)noHud=!noHud;
- if(k==512){if(mode==CONFIRM)begin(1);else{pauseGame();mode=CONFIRM;}return;}
- if(mode==PAUSE&&k==16){mode=PLAY;return;}
- if(mode==CONFIRM&&k==16){begin(1);return;}
+ if(mode==PLAY&&k==256)noHud=!noHud;
+ if(k==512){
+  if(mode==CONFIRM)menuAction(REPLACE_HUNT);
+  else {pauseGame();resetMenu();menuAction(START_OVER);}
+  return;
+ }
+ if(mode==PAUSE&&k==16){menuAction(panel==REST?PRIMARY:RETURN_MENU);return;}
+ if(mode==CONFIRM&&k==16){menuAction(REPLACE_HUNT);return;}
  if(mode==PLAY&&k<32)keys|=k;
 }
 void controlMode(int mobile){
@@ -261,17 +290,8 @@ void contact(int type,float x,float y){
  if(type==1){
   if(mode==LOST){if(y>H*.52f)begin(1);return;}
   if(mode==COVER){begin(0);}
-  else if(mode>=PAUSE){
-   int a=tapZone(x,y);
-   if(mode==CONFIRM){if(a==1)begin(1);else mode=PAUSE;return;}
-   if(a==1)mode=PLAY;
-   if(a==3){mute=!mute;if(mute)resetSpatial();}
-   if(a==4)view((eye+1)%3);
-   if(a==5)reduced=!reduced;
-   if(a==6)mode=CONFIRM;
-   if(a==7)nextSky(eye==2?angle(huntYaw+PI+.146f):eye?heading:huntYaw);
-   remember();return;
-  }else if(x>W-max(98*unit,57)&&y<max(105*unit,54)){pauseGame();return;}
+  else if(mode>=PAUSE){menuAction(tapZone(x,y));return;}
+  else if(tapZone(x,y)==PAUSE_HUNT){pauseGame();return;}
   lastX=stickX=x;lastY=stickY=y;pressed=1;
  }
  if(type==3){finger=grip=padX=padY=0;held=pressed=0;}
@@ -317,7 +337,6 @@ void advance(float dt){
  penFrame(dt);
  compose(mode==COVER);
  illustrate(mode==COVER);
- if(mode==PLAY&&intro<.26f&&!reduced)wash(lightSet.haze,ramp(.26f,0,intro));
  hud();violetText();
 }
 U* pixels(void){
@@ -329,6 +348,6 @@ U* pixels(void){
  return page;
 }
 float status(int i){
- float stats[]={mode,mass,heading,total(),distRun,dive,leap,eye,mute,reduced,level,eaten[3],eaten[4],eaten[5],target,head.x,head.z,speed,chain,now,threat,quarry,eaten[RIVAL],dying,banner,solarTime,phaseOfDay,scene.type,scene.phase,touch,finger,grip,held,pulseId,rigPulse.audible,rigPulse.heavy,rigPulse.power,rigPulse.yaw,rigPulse.distance,rigPulse.scent,rigPulse.i,COUNT(worms),vessel.active,vessel.landed,vessel.age,ride.mode,ride.slip,ride.distance,ride.effort,ride.phase,girth,ride.serial};
+ float stats[]={mode,mass,heading,total(),distRun,dive,leap,eye,mute,reduced,level,eaten[3],eaten[4],eaten[5],target,head.x,head.z,speed,chain,now,threat,quarry,eaten[RIVAL],dying,banner,solarTime,phaseOfDay,scene.type,scene.phase,touch,finger,grip,held,pulseId,rigPulse.audible,rigPulse.heavy,rigPulse.power,rigPulse.yaw,rigPulse.distance,rigPulse.scent,rigPulse.i,COUNT(worms),vessel.active,vessel.landed,vessel.age,ride.mode,ride.slip,ride.distance,ride.effort,ride.phase,girth,ride.serial,panel,saveSize,noHud};
  return (U)i<COUNT(stats)?stats[i]:0;
 }

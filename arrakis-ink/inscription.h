@@ -283,9 +283,8 @@ static void inscription(float x,float y,float px,float tracking,const char*s,int
  }
 }
 static void label(float x,float y,float px,float tracking,const char*s,int display,int align,float opacity,U c){
+ if(mode==PLAY&&!reduced)opacity*=ramp(.07f,.26f,intro);
  float limit=W*.913f;
- if(mode==PAUSE&&absf(y-H*.75f)<H*.03f)limit=W*.303f;
- if(mode==PAUSE&&y>H*.855f)limit=W*.457f;
  if(mode==COVER&&wide)limit=W*.394f;
  inscription(x,y,px,tracking,s,display,align,opacity,c,limit);
 }

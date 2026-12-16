@@ -75,7 +75,11 @@ async function mobilePage(){
  canvas.clientWidth=390;canvas.clientHeight=789;events.resize();frames(2);
  send('pointerdown',355,43);send('pointerup',355,43);frames(1);
  assert.equal(core.status(0),2);
- send('pointerdown',88,711);send('pointerup',88,711);frames(1);assert.equal(core.status(26),1);
+ function tap(id){
+  const r=i=>core.menuRect(id,i),x=(r(0)+r(2)/2)*390,y=(r(1)+r(3)/2)*789;
+  send('pointerdown',x,y);send('pointerup',x,y);frames(1);
+ }
+ tap(3);tap(7);assert.equal(core.status(26),1);
  const dist=core.status(4);events.pagehide();assert(store.size);
  const again=await mobilePage();
  assert(Math.abs(again.core.status(4)-dist)<.6);assert.equal(again.core.status(26),1);

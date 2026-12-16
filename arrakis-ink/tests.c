@@ -16,6 +16,10 @@ static void checkScene(void){
  }
  cycles++;
 }
+static void hit(int id){
+ Region a=menuArea(id);assert(a.w&&tapZone(a.x,a.y)==id);
+ contact(1,a.x,a.y);contact(3,a.x,a.y);
+}
 int main(void){
  size(764,360);boot(1,0);advance(.017f);assert(mode==COVER);checkScene();
  contact(1,360,179);contact(3,360,179);assert(mode==PLAY);
@@ -31,9 +35,11 @@ int main(void){
  contact(3,433,224);moveFor(49);assert(leap>.89f&&dive<.1f&&fronts[1].spread>2);checkScene();
  float yaw=heading;contact(1,744,22);assert(mode==PAUSE);
  advance(.09f);assert(yaw==heading);
- contact(1,130,271);assert(mute==1);contact(1,391,269);assert(eye==1);
- contact(1,620,270);assert(reduced==1);
- contact(1,348,50);assert(mode==PLAY);
+ hit(INSTRUCTIONS);assert(panel==GUIDE);hit(RETURN_MENU);
+ hit(OPTIONS);hit(AUDIO_SETTING);assert(mute==1);
+ hit(MOTION_SETTING);assert(reduced==1);hit(RETURN_MENU);
+ hit(START_OVER);assert(mode==CONFIRM);hit(KEEP_HUNT);
+ hit(PRIMARY);assert(mode==PLAY&&eye==0);key(64,1);assert(eye==1);
  loop(i,9){
   key(2048,1);checkScene();assert(phaseOfDay==(i+1)%6);
  }

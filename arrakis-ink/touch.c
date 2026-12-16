@@ -11,6 +11,10 @@ static void ticks(int ticks){
   releaseDrag(step*2);
  }
 }
+static void touchMenuItem(int id){
+ Region a=menuArea(id);assert(a.w>0);
+ touchSample(1,2*a.x,SAFE+2*a.y);touchSample(3,2*a.x,SAFE+2*a.y);
+}
 int main(void){
  size(LW,LH);boot(1,0);
  static U fb[SW*SH+1];
@@ -34,6 +38,6 @@ int main(void){
  assert(heading>.42f);
  touchSample(3,510,1108);ticks(12);assert(!pressed&&finger==0);
  touchSample(1,660,112);assert(mode==PAUSE);
- touchSample(1,200,1456);assert(phaseOfDay==1);touchSample(1,360,287);assert(mode==PLAY);
+ touchMenuItem(OPTIONS);touchMenuItem(SKY_SETTING);assert(phaseOfDay==1);touchMenuItem(RETURN_MENU);touchMenuItem(PRIMARY);assert(mode==PLAY);
  puts("Release, breach, steering and native pause passed.");
 }
