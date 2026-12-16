@@ -20,7 +20,8 @@ import {
 } from './core.js'
 import { pyro } from './pyro.js'
 import { vehicleFire } from './embers.js'
-import { strobes, flame } from './strobes.js'
+import { flashMesh, strike } from './cels.js'
+import { strobes } from './strobes.js'
 import { fireTrail } from './firebrand.js'
 import { burst, smoke, simulateFX } from './effects.js'
 import { buckle, shearWheel, stepScrap } from './scrap.js'
@@ -81,7 +82,7 @@ export function clash(h, pack, wear) {
     fx = pyro(h),
     strobe = strobes(h),
     arc = fireTrail(h),
-    returnFlash = flame(scene, 0)
+    returnFlash = flashMesh(scene)
   let tracer = new Build().tube([0, 0, 0], [0, 0, -1], 0.034, 0.012, 0xffc249, 40, 5).done(scene)
   tracer.layers.set(3)
   const origin = new T.Vector3(),
@@ -313,7 +314,8 @@ export function clash(h, pack, wear) {
       }
       c.rise = energy > 2.16 ? energy * 0.29 : 0
       c.angular *= exp(-dt * 2.38)
-      if (age > 0.76 && abs(c.angular) < 3.1) c.angular += dt * (Math.round(c.bank / PI) * PI - c.bank) * 22
+      if (age > 0.76 && abs(c.angular) < 3.1)
+        c.angular += dt * (Math.round(c.bank / PI) * PI - c.bank) * 22
     }
     c.spin *= exp(-dt * (c.lift > floor + 0.1 ? 0.55 : 1.85))
     const drag = exp(-dt * (c.lift > floor + 0.1 ? 0.29 : 1.42))
@@ -328,7 +330,7 @@ export function clash(h, pack, wear) {
     if (c.rear) surface(c.rear)
     c.y += c.lift
     if (c.boom > 0 && (c.boom -= dt) <= 0) {
-      fx.erupt(c.x, c.y + c.height * 0.39, c.z, c.dx, c.dz, min(1.54, c.mass))
+      fx.erupt(c.x, c.y + c.height * 0.39, c.z, c.dx, c.dz, min(1.54, c.mass), c)
       burst(c.x, c.y + 1.14, c.z, 23, c.dx, c.dz)
     }
   }
@@ -451,7 +453,8 @@ export function clash(h, pack, wear) {
         returnFlash.visible = true
         returnFlash.position.copy(origin)
         returnFlash.lookAt(origin.clone().multiplyScalar(2).sub(target))
-        returnFlash.scale.setScalar(1.66 * (1 - elapsed / 0.111))
+        strike(returnFlash, elapsed / 0.108, c.rank % 3 || 0)
+        returnFlash.scale.setScalar(0.83)
         uni.reply.value.set(origin.x, origin.y, origin.z, 2.1 * (1 - elapsed / 0.11))
       }
     }

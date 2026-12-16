@@ -29,10 +29,10 @@ function incandescent() {
       varying float temperature;
       void main(){
         float h=clamp(temperature,0.,1.25);
-        vec3 rgb=mix(vec3(.38,.033,.004),vec3(1.18,.218,.015),smoothstep(.04,.39,h));
-        rgb=mix(rgb,vec3(1.26,.69,.096),smoothstep(.39,.80,h));
-        rgb=mix(rgb,vec3(1.31,1.08,.74),smoothstep(.79,1.11,h));
-        gl_FragColor=vec4(rgb,.17+.67*smoothstep(.11,.90,h));
+        vec3 rgb=mix(vec3(.38,.033,.004),vec3(1.18,.218,.015),smoothstep(.169,.221,h));
+        rgb=mix(rgb,vec3(1.26,.69,.096),smoothstep(.504,.58,h));
+        rgb=mix(rgb,vec3(1.31,1.08,.74),smoothstep(.886,.942,h));
+        gl_FragColor=vec4(rgb,.872);
       }`,
   })
   const obj = new T.Mesh(g, m)
@@ -353,7 +353,9 @@ export function vehicleFire(hero, police) {
     let used = 0
     for (const s of sources) {
       if (!s.car || s.intensity < 0.022 || abs(s.x - hero.x) + abs(s.z - hero.z) > 41) continue
-      const f = time * 16.5 + s.phase
+      // Hold each new silhouette, but keep its root attached to the moving panel.
+      const pose = Math.floor(time * 16) / 16
+      const f = pose * 16.5 + s.phase
       const strength = s.intensity * (0.97 + 0.067 * sin(f) + 0.039 * sin(f * 2.48))
       // Borrow the least influential light slots only while burning.
       const slot = min(uni.activeLamps.value, uni.sources.value.length - 1 - used)
@@ -362,7 +364,7 @@ export function vehicleFire(hero, police) {
       uni.sources.value[slot].set(s.x, s.y + 0.39 * strength, s.z, 3.2 + strength * 2.24)
       uni.glow.value[slot].set(1.91 * strength, 0.586 * strength, 0.106 * strength)
       for (const b of strands) {
-        const v = time * b.frequency + b.seed + s.phase
+        const v = pose * b.frequency + b.seed + s.phase
         const u = v - Math.floor(v)
         const sweep = sin(PI * u)
         const p = b.core ? 0.89 + 0.12 * sin(v * 5) : 0.45 + 0.7 * sweep

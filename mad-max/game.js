@@ -392,7 +392,8 @@ function clearTouch() {
   pressed = key = dir = lockTime = 0
 }
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || mode === 'load' || (mode === 'end' && performance.now() - finishTime < 675)) return
+  if (e.button !== 0 || mode === 'load' || (mode === 'end' && performance.now() - finishTime < 675))
+    return
   e.preventDefault()
   if (mode === 'paused') {
     resume()
@@ -592,7 +593,10 @@ function join(id, rush = false) {
   for (let c of police) {
     const u = c.x - hero.x,
       v = c.z - hero.z
-    if (abs(u * cos(drive) + v * sin(drive) - side) < 4 && abs(u * sin(drive) - v * cos(drive) - row) < 14)
+    if (
+      abs(u * cos(drive) + v * sin(drive) - side) < 4 &&
+      abs(u * sin(drive) - v * cos(drive) - row) < 14
+    )
       row -= 16
   }
   const c = spawn(id, side, row, rush ? 36 : 31)
@@ -824,7 +828,8 @@ function display() {
   else if (hazard && !hazard.dead && hazard.order >= 2) cue = 'Cutoff   Break away'
   else if (charge >= 1) cue = 'Release to boost'
   else if (boost > 0.14) cue = 'Boost'
-  else if (hazard?.order === 1 && hazard.passed) cue = hazard.lane === 1 ? 'Passing right' : 'Passing left'
+  else if (hazard?.order === 1 && hazard.passed)
+    cue = hazard.lane === 1 ? 'Passing right' : 'Passing left'
   else if (time - lastRepair < 0.85) cue = 'Repaired'
   else if (recordAtLaunch && distance > recordAtLaunch && distance < recordAtLaunch + 39) cue = 'New best'
   else if (time < 4.1 && recordAtLaunch) cue = 'Best  ' + recordAtLaunch + ' m'
@@ -888,7 +893,10 @@ function fitShowroom() {
   camera.clearViewOffset()
   camera.updateMatrixWorld()
   hero.root.updateMatrixWorld(true)
-  const viewProjection = new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+  const viewProjection = new T.Matrix4().multiplyMatrices(
+    camera.projectionMatrix,
+    camera.matrixWorldInverse,
+  )
   const v = new T.Vector3(),
     clip = new T.Matrix4()
   let left = Infinity,
@@ -962,10 +970,15 @@ function view(dt) {
   const phase = time % 104
   const dark = night ? 1 : ramp(31.3, 39.7, phase) * (1 - ramp(66, 76, phase))
   uni.gale.value = storm(time)
+  // The red hour belongs to the daytime lineup. Carry it over the first
+  // wheel turns, then let the existing sunlight and storm cycle take over.
+  uni.ochre.value = night ? 0 : 1 - ramp(0.18, 4.25, time)
   uni.twilight.value = dark
   uni.evening.value = ramp(6, 15, phase) * (1 - ramp(72, 82, phase))
   let bearing = mix(2.61, -0.102, cut)
-  uni.sun.value.set(sin(bearing), 0.088 + 0.039 * cut + 0.046 * sin(time * 0.139), -cos(bearing)).normalize()
+  uni.sun.value
+    .set(sin(bearing), 0.088 + 0.039 * cut + 0.046 * sin(time * 0.139), -cos(bearing))
+    .normalize()
   uni.stageFire.value.w = 0
   let i = 0,
     all = [h, ...police],
@@ -974,7 +987,14 @@ function view(dt) {
     pose(c, intro ? t : time, c === h ? steer : clamp(wrap(c.a - drive) * 1.44, -1, 1), intro)
     if (!c.dead) {
       if (c.jet && c.heat > uni.stageFire.value.w) {
-        uni.stageFire.value.set(c.x - sin(c.a) * c.jet[2], c.y + c.jet[1], c.z + cos(c.a) * c.jet[2], c.heat)
+        const dx = c.jetpair ? 0 : c.jet[0]
+        uni.stageFire.value.set(
+          c.x + cos(c.a) * dx - sin(c.a) * c.jet[2],
+          c.y + c.jet[1],
+          c.z + sin(c.a) * dx + cos(c.a) * c.jet[2],
+          c.heat,
+        )
+        uni.twinJet.value.set(cos(c.a), 0, sin(c.a)).multiplyScalar(c.jetpair ? c.jet[0] : 0)
       }
       const sn = sin(c.a),
         cs = cos(c.a)
@@ -1003,7 +1023,8 @@ function stopClock() {
 }
 function wake(redraw = false) {
   if (redraw) paint = true
-  if (!raf && !document.hidden && !offscreen && !lost && mode !== 'load') raf = requestAnimationFrame(frame)
+  if (!raf && !document.hidden && !offscreen && !lost && mode !== 'load')
+    raf = requestAnimationFrame(frame)
 }
 // Fixed simulation cadence keeps arcs and tyre slip identical across refresh rates.
 function frame(now) {

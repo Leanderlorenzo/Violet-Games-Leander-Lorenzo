@@ -7,7 +7,7 @@ Violet uses the same turn control as the standalone build. The launcher calls `v
 ## How to play
 
 - Use the white chevrons to choose a vehicle. A keyboard also supports the bracket keys.
-- Tap **Day run** for **Night run** or tap again for daylight. A day start runs through a dust storm, deep blue night and dawn. A night start stays blue.
+- Tap **Day run** for **Night run** or tap again for daylight. The daytime lineup opens under a red sky that fades into daylight over the first four seconds. The chase continues through a dust storm, deep blue night and dawn. A night start stays blue.
 - Press either half of the screen to launch. Tap for a small drift, hold to tighten the turn, slide across the middle to change sides and release to accelerate. Keyboard controls are Left and Right or A and D.
 - Hold a drift for about half a second at speed. When **Release to boost** appears, let go. A short surge carries you past a flanker or adds force to a ram. A sharp countersteer cuts the boost short. Give the engine a few seconds between boosts.
 - Drive as far as you can. Distance in metres is your score. The garage shows your personal best. Progress is saved every 25 metres while setting a record and on pause or at the end of a run. Violet Arcade keeps its own record in this browser.
@@ -32,6 +32,8 @@ The 30 vehicles are stylized models for this game, based on the reference images
 The chassis and running gear are 3D geometry. `hardware.js` supplies the shared body panels, axles, spiked wheels, chrome and glass. `rigs.js`, `pursuers.js` and `outriders.js` assemble them. `fleet.js` animates the crew, running gear, flags, tracks, swinging poles and fire jets. The Doof Wagon percussionists in `pit.js` play to the score.
 
 `sand.js` and `ink.js` shape the dunes, ramps, wind ripples, headlights and sky. `windtrail.js` places billows in world space so a drift leaves an arc. `game.js` handles a fixed 120 Hz driving simulation, pursuit paths and camera damping. The collision routine in `clash.js` tests oriented hulls, with separate bodies on each side of the trailer hitch.
+
+`cels.js` builds twelve separate 3D poses for the torch flames and three five-pose flash cycles. The truck jets and exhaust reuse those shapes at different phases. In `pyro.js`, a heavy wreck triggers a second bloom behind the first. Smoke drifts away from the player, and the pressure wave follows the sand. Four pooled bursts share two instanced draws.
 
 The forward-facing camera pulls back as the convoy approaches from behind and to the sides. Each live vehicle counts once, including articulated trucks. A damped spring eases the camera back in after a pass. The game calculates this movement at 120 Hz, independently of the screen refresh rate. Hard turns and boosts open gaps. The lead truck overtakes before committing to a physical turn, so a well-timed drift can leave it blocking the empty sand.
 
@@ -81,6 +83,7 @@ npm run chase
 npm run runs
 npm run endless
 npm run camera
+npm run art
 npm run stills
 ```
 

@@ -1,8 +1,6 @@
 // Effects for the two fictional salvage props. The heavy firebrand has its
 // own, visibly longer air time and an arcing trail of hot fragments.
-import { T, Build, scene, mat, sin, cos, TAU, clamp, max, min, group } from './core.js'
-import { flame } from './strobes.js'
-import { backfire } from './audio.js'
+import { T, Build, scene, mat, sin, cos, TAU, clamp, min } from './core.js'
 export function makeFirebrand(b) {
   const shell = 0x913219,
     black = 0x33272a,
@@ -120,56 +118,4 @@ export function fireTrail(h) {
   }
   fly(null)
   return fly
-}
-// Exhaust catches in a ragged paired burst when grip returns. These follow
-// the tail pipes, so they rock with the chassis and never point past a turn.
-export function exhaust(h) {
-  const pipes = [-1, 1].map((s) => {
-    const o = group(h.shell)
-    o.position.set(s * 0.91, 0.4, 2.81)
-    o.rotation.set(0.112, Math.PI - s * 0.086, 0)
-    const lobes = [flame(o, 0), flame(o, 1), flame(o, 2)]
-    return { s, o, lobes }
-  })
-  let heat = 0,
-    age = 8,
-    wait = 0,
-    prev = 0,
-    serial = 0
-  function reset() {
-    age = 8
-    heat = wait = prev = serial = 0
-    for (const { o } of pipes) o.visible = false
-  }
-  reset()
-  function tick(dt, skid, stats) {
-    wait -= dt
-    age += dt
-    if (skid > 0.164 && h.v > 5) heat = min(1, heat + dt * 3.51)
-    else if ((heat >= 0.49 && skid < 0.086 && wait <= 0) || (prev < 14.24 && h.v >= 14.24 && wait <= 0)) {
-      serial++
-      age = 0
-      wait = 1.06
-      heat = 0
-      stats.afterburns++
-      backfire(serial)
-    } else if (skid < 0.086) heat = max(0, heat - dt * 2)
-    prev = h.v
-  }
-  function draw() {
-    for (const { s, o, lobes } of pipes) {
-      const t = age - (s > 0 ? 0.048 : 0)
-      const burst = t >= 0 && t < 0.29
-      o.visible = burst
-      if (!burst) continue
-      const pulse = (1 - Math.pow(t / 0.29, 1.21)) * (0.81 + 0.18 * sin(t * 57))
-      for (let i = 0; i < 3; i++) {
-        const jet = lobes[i]
-        const phase = t * 21 + i * 2.4 + serial
-        jet.rotation.set(0.11 * i * cos(phase), 0.14 * i * sin(phase), phase)
-        jet.scale.set(0.83 * pulse, 0.93 * pulse, (2.031 + i * 0.44) * pulse)
-      }
-    }
-  }
-  return { draw, reset, tick }
 }

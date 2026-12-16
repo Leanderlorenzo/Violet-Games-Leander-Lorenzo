@@ -8,11 +8,8 @@ import {
   mat,
   PI,
   TAU,
-  rng,
   sin,
   cos,
-  min,
-  max,
   damp,
   clamp,
   wrap,
@@ -27,7 +24,7 @@ import { outlier } from './outriders.js'
 import { small } from './pursuers.js'
 import { truck } from './rigs.js'
 import { makeRattler, makeFirebrand } from './firebrand.js'
-import { flame } from './strobes.js'
+import { torchMesh, expose } from './cels.js'
 
 export const lineup = [
   ['rig', 'War Rig'],
@@ -198,83 +195,38 @@ bar(boom, [0, 0, 0], [0, 5.76, 0], 0.051, steel)
 for (let i = 0; i < 5; i++) bar(boom, [0, i + 0.4, 0], [0, i + 0.53, 0], 0.069, i % 2 ? red : salt)
 bar(boom, [-0.33, 5.47, 0], [0.33, 5.47, 0], 0.06, coal)
 const rod = boom.geo()
-// Irregular tapered clusters detach and climb out of each side of the speaker stack.
-const flameGeo = Array.from({ length: 4 }, (_, k) => {
-  const b = new Build(),
-    r = rng(561 + k)
-  for (let i = 0; i < 34; i++) {
-    let u = r(),
-      d = 0.071 + u * 0.54,
-      x = (r() - 0.5) * d * 1.56,
-      y = (r() - 0.4) * d * 1.26 + u * u * 0.412
-    const warm = i % 4 === 0 ? 0xffe386 : i % 3 ? 0xf76b0a : 0xc6390d
-    b.tube(
-      [x * 0.754, y, -u * 2],
-      [x + 0.236 * (r() - 0.5), y + 0.351 * r(), -u * 2 - 0.726 * r()],
-      (0.057 + 0.123 * r()) * (1.3 - u),
-      0.001,
-      warm,
-      41,
-      5,
-    )
-  }
-  return b.geo()
-})
-function fireShow(c, s) {
-  let boom = group(c.shell),
-    p = group(boom)
-  boom.position.set(c.jet[0] * s, c.jet[1], c.jet[2])
-  const flames = Array.from({ length: 5 }, (_, i) => flame(p, i))
-  const doof = c.id === 'doof',
-    tongue = mesh(flameGeo[0], boom)
-  tongue.layers.set(3)
+// The cadence matches the speaker beat. The two jets use different cels.
+function fireShow(c, side) {
+  const jet = torchMesh(c.shell)
+  const doof = c.id === 'doof'
+  jet.position.set(c.jet[0] * side, c.jet[1], c.jet[2])
   return (t, intro) => {
-    let u = pulse(doof, t)
-    let env = (intro ? 0.75 : 0) + (0.96 - (intro ? 0.64 : 0)) * Math.pow(sin(u * PI), 0.54)
-    c.heat = c.dead ? 0 : env * (doof ? 0.82 : 0.435)
-    if (c.dead || env < 0.02) {
-      boom.visible = false
-      return
-    }
-    boom.visible = true
-    const frame = Math.floor(t * 18)
-    boom.rotation.set(0.386 + 0.08 * sin(t * 7), -s * (doof ? 0.776 : 0.163), 0)
-    p.rotation.z = frame * 1.37
-    tongue.geometry = flameGeo[frame % 4]
-    tongue.position.z = -1.05 * env
-    tongue.scale.setScalar((doof ? 2.184 : 1.16) * env)
-    for (let j = 0; j < 5; j++) {
-      let q = flames[j],
-        a = j * 1.571
-      q.rotation.set(j ? 0.289 * sin(a) : 0, j ? 0.302 * cos(a) : 0, a)
-      let size = (doof ? 1.24 : 0.78) * env * (0.92 + 0.193 * sin(frame * 3 + j * 5.21))
-      q.scale.set(2.704 * size, 2.7 * size, (j ? 7.853 : 5.007) * size)
-    }
+    const u = pulse(doof, t)
+    const env = (intro ? 0.66 : 0) + (intro ? 0.38 : 0.98) * Math.pow(sin(u * PI), 0.58)
+    c.heat = c.dead ? 0 : env * (doof ? 1.32 : 0.81) * (0.96 + 0.095 * sin(Math.floor(t * 16) * 2.1))
+    jet.visible = !c.dead && env > 0.025
+    if (!jet.visible) return
+    expose(jet, t, side < 0 ? 4 : 0)
+    const size = doof ? 1.07 : 0.61
+    jet.rotation.set(0.437 + 0.068 * sin(t * 6.3 + side * 0.23), -side * (doof ? 0.776 : 0.163), 0)
+    jet.scale.set(1.41 * size * env, 1.33 * size * env, size * env * (1.04 + 0.073 * sin(t * 9 + side)))
   }
 }
-// The exhaust flickers on individual frames while the boost pressure decays.
 function exhaust(c) {
   const beams = signs.map((side) => {
-    const jet = group(c.bed || c.shell),
-      tail = c.rear || c
+    const tail = c.rear || c,
+      jet = torchMesh(c.bed || c.shell)
     jet.position.set(side * tail.W * 0.625, c.bike ? 0.52 : tail.W * 0.672, tail.L - 0.12)
     jet.rotation.set(0.067, PI + side * 0.147, 0, 'YXZ')
-    const a = flame(jet, 0),
-      b = mesh(flameGeo[side < 0 ? 1 : 2], jet)
-    b.layers.set(3)
-    return { jet, a, b, side }
+    return { jet, side }
   })
   return (t) => {
-    for (let { jet, a, b, side } of beams) {
+    for (const { jet, side } of beams) {
       jet.visible = !!(c.player && c.boost > 0.01)
       if (!jet.visible) continue
-      const frame = Math.floor(t * 23),
-        scale = (c.bike ? 0.52 : c.mass > 2 ? 1.14 : 0.91) * c.boost
-      const f = scale * (0.82 + 0.24 * sin(frame * 4.41 + side))
-      a.scale.set(f, f, 2.18 * f)
-      b.geometry = flameGeo[(frame + side + 1) % 4]
-      b.position.z = -f * 0.47
-      b.scale.set(scale * 0.91, scale * 0.61, 1.46 * f)
+      expose(jet, t * 1.47, side > 0 ? 2 : 9)
+      const size = (c.bike ? 0.52 : c.mass > 2 ? 1.14 : 0.91) * c.boost
+      jet.scale.set(size * 0.56, size * 0.57, size * 0.684)
     }
   }
 }

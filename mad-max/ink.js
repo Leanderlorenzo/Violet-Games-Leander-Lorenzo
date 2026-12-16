@@ -3,6 +3,8 @@
 export const vertex = `
 attribute vec3 tint;
 uniform vec3 centre;
+uniform float ochre;
+varying float windward;
 attribute float kind;
 varying vec3 pos,base,obj;
 varying vec2 st;
@@ -12,7 +14,14 @@ float dune(vec2 q){
  float r=length(q-centre.xz);
  float u=.046*q.y+.013*q.x+1.24*sin(.033*q.x-.007*q.y);
  float v=.024*q.x-.036*q.y+.78*sin(.043*q.y);
- return smoothstep(22.,114.,r)*(6.4+8.37*(sin(u)+.28*sin(2.*u+.7))+6.17*(sin(v)-.31*abs(sin(v+.45)))+2.7*cos(q.x*.066+q.y*.015))+smoothstep(112.,362.,r)*(13.+11.*cos(.021*q.x+.019*q.y));
+ float dunes=smoothstep(22.,114.,r)*(6.4+8.37*(sin(u)+.28*sin(2.*u+.7))+6.17*(sin(v)-.31*abs(sin(v+.45)))+2.7*cos(q.x*.066+q.y*.015))+smoothstep(112.,362.,r)*(13.+11.*cos(.021*q.x+.019*q.y));
+ if(ochre<=0.)return dunes;
+ // Tighter folded slip faces beyond the lineup. Tyres and chassis remain
+ // seated on the same ground, and the extra ridges end behind the vehicles.
+ float curl=.164*q.y+.069*q.x+.94*sin(.092*q.x-.072*q.y);
+ float fold=sin(curl)+.38*sin(.18*q.x-.061*q.y);
+ float waves=ochre*smoothstep(23.,58.,r)*(2.7-3.05*abs(fold)+.82*cos(curl*1.82+.39));
+ return waves+(1.-.46*ochre)*dunes;
 }
 uniform float time;
 void main(){
@@ -41,6 +50,13 @@ void main(){
    float r=length(p.xz-centre.xz);
    sandKey=(dune(p.xz+vec2(1.68,.44))-dune(p.xz-vec2(1.68,.44)))*.25;
    vec2 q=p.xz;
+   windward=0.;
+   if(ochre>.0){
+      vec2 wind=vec2(-1.03,.65);
+      float slope=.46*(dune(q-wind)-dune(q+wind));
+      slope+=.073*cos(.106*q.x+.087*q.y)+.102*sin(.146*q.y-.049*q.x)+.082*cos(.209*q.x-.135*q.y);
+      windward=slope;
+   }
    float tide=.52*sin(.106*q.x+.087*q.y)+.39*cos(.146*q.y-.049*q.x)+.18*sin(.209*q.x-.135*q.y);
    if(kind==63.)p.y+=tide;
    else p.y=modelMatrix[3].y+position.y+tide+.018;
@@ -57,8 +73,10 @@ uniform highp sampler2DShadow depth;
 uniform mat4 lightVP;
 uniform vec3 centre,sun;
 varying float sandKey;
-uniform float time,brake,evening,twilight,gale;
-uniform vec4 flare,strike,blast,reply,stageFire;
+uniform float time,brake,evening,twilight,gale,ochre;
+varying float windward;
+uniform vec4 flare,strike,blast,reply,stageFire,afterglow;
+uniform vec3 twinJet;
 uniform vec4 vehicleLight[14];
 uniform int vehicles;
 varying vec3 pos,base,obj;
@@ -128,6 +146,17 @@ vec3 sky(vec3 dir){
  }
  c+=vec3(.88,.786,.55)*flare*evening;
 
+ if(ochre>.0){
+    // Red scattering is strongest low on the horizon, without a white disc.
+    vec3 dusk=mix(vec3(.629,.176,.016),vec3(.288,.027,.003),smoothstep(.035,.403,u));
+    float amber=exp(-3.15*d);
+    dusk+=vec3(.089,.05,.006)*amber;
+    dusk+=vec3(.038,.022,.006)*wash+vec3(.028,.015,.004)*squall;
+    dusk+=vec3(.143,.086,.013)*exp(-d*22.);
+    dusk+=vec3(.089,.056,.018)*(1.-smoothstep(.033,.046,d));
+    vec3 sunrise=mix(vec3(1.,.592,.219),vec3(.926,.272,.113),smoothstep(.01,.30,u));
+    c=mix(mix(c,sunrise,smoothstep(.0,.53,ochre)),dusk,smoothstep(.51,1.,ochre));
+ }
  if(gale>.001)c=storm(dir,c);
  // Fine floating points and occasional white-edged motes in the distance.
  vec2 a=vec2(atan(dir.x,dir.z),dir.y)*32.+vec2(1.,-.151)*gale*sin(time*.23)*3.;
@@ -190,6 +219,18 @@ void main(){
      stain+=gale*(.105*smoothstep(.17,.432,vein)-.021);
     }
     c=mix(coldSand,warm,smoothstep(.2,.67,shade))+stain;
+    if(ochre>.001){
+       float light=.146+windward;
+       float bank=smoothstep(-.053,.35,light+.043*gentle);
+       float edge=smoothstep(.405,.83,light);
+       vec3 red=mix(vec3(.242,.026,.019),vec3(.649,.174,.043),bank);
+       red+=edge*vec3(.129,.071,.011);
+       red+=stain*vec3(.83,.45,.16);
+       red=mix(red,vec3(.224,.024,.017)+.29*stain,1.-smoothstep(.22,.714,shade));
+       red=mix(red,vec3(.488,.093,.021),.247*smoothstep(44.,190.,d));
+       if(k==76)red*=base.r+.21;
+       c=mix(c,red,ochre);
+    }
     if(twilight>.01&&h<60.){
       float light=0.;
       for(int i=0;i<14;i++){
@@ -210,6 +251,15 @@ void main(){
         light+=smoothstep(-.9,.7,z)*(1.-smoothstep(.1,1.,r/max(w,.01)))*(1.-smoothstep(.2,20.6,z));
       }
       c+=vec3(.69,.722,.656)*twilight*min(light,1.)*(.72+.13*grain);
+    }
+    if(afterglow.w>.02){
+      float dist=length(pos.xz-afterglow.xz);
+      float penumbra=1.-smoothstep(.21,2.32,dist/afterglow.w);
+      c*=1.-.46*penumbra;
+    }
+    if(blast.w>.02){
+      float run=length((pos-blast.xyz)*vec3(.64,.44,.64));
+      c+=vec3(1.,.482,.121)*blast.w*exp(-run*.439)*(.473+.35*twilight);
     }
     // Warm bounce on the actual sand surface under the flash.
     if(flare.w>.01){
@@ -272,6 +322,12 @@ void main(){
    if(k>=36&&k<=42)c=base*1.1;
    if(k==40||k==41||k==42){ c=base*1.18;tag=.89; }
    if(k==70)c=base*(.72+.33*lit)+grain*.031;
+   if(ochre>.001&&k<40&&k!=28&&k!=31){
+     float rim=pow(1.-abs(dot(n,eye)),2.)*smoothstep(-.13,.59,dot(n,sun));
+     vec3 bounced=c*vec3(1.09,.881,.798)+vec3(.024,.006,.004);
+     bounced+=vec3(.727,.351,.146)*(rim+.204*max(0.,dot(n,sun)));
+     c=mix(c,bounced,ochre);
+   }
    if(twilight>0.&&((k!=28&&k!=29&&k!=12&&k!=31&&k<36)||k>=70)){
      vec3 moon=c*vec3(.182,.382,.613)+vec3(.002,.012,.038);
      float rim=pow(1.-max(.0,dot(n,eye)),2.)*smoothstep(.05,.63,bright);
@@ -287,9 +343,15 @@ void main(){
    c+=vec3(1.,.51,.115)*(.84*flare.w*exp(-1.51*length(pos-flare.xyz))+.4*blast.w*exp(-.95*length(pos-blast.xyz)));
  }
  c+=vec3(1.,.373,.086)*(.62*blast.w*exp(-.686*distance(pos,blast.xyz))+.75*reply.w*exp(-.62*distance(pos,reply.xyz))+.76*strike.w*exp(-1.18*distance(pos,strike.xyz)));
- if(stageFire.w>.02)c+=vec3(1.,.292,.046)*stageFire.w*exp(-.659*length(pos-stageFire.xyz))*(.55+.84*twilight);
+ if(stageFire.w>.02){
+   vec3 offset=pos-stageFire.xyz;
+   float dist=min(length(offset-twinJet),length(offset+twinJet));
+   float metal=(k==63||k==76)?.32:.69;
+   c+=vec3(1.,.347,.052)*stageFire.w*exp(-.819*dist)*(metal+.69*twilight);
+ }
  // Distance washes out the pencil before the next section of desert arrives.
  vec3 haze=day(vec3(1.,.792,.559),vec3(1.,.674,.461),vec3(.019,.193,.36));
+ haze=mix(haze,vec3(.685,.196,.044),ochre);
  float air=(k==63||k==64)?.05+.69*smoothstep(70.,421.,d):.36*faraway;
  c=mix(c,haze,air);
  if(gale>.001){

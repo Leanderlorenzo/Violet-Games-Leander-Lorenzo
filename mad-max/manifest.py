@@ -5,7 +5,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 files = '''
     game.js core.js ink.js sand.js windtrail.js fleet.js hardware.js rigs.js pursuers.js outriders.js pit.js
     clash.js scrap.js effects.js embers.js firebrand.js strobes.js pyro.js audio.js bank.js foley.js band.js bank.json pressings.py score.js reports.js riff.js cut-track.py
-    shell.html turn.js violet-turn.js gauge.js camera.cjs endless.cjs build.cjs movie.cjs album.cjs audition.cjs review.cjs playtime.cjs transport.cjs
+    shell.html cels.js turn.js violet-turn.js gauge.js camera.cjs art-check.cjs endless.cjs build.cjs movie.cjs album.cjs audition.cjs review.cjs playtime.cjs transport.cjs
     release.cjs mix-check.cjs sound-check.cjs cadence.cjs runs.cjs garage.cjs lineup.cjs controls.cjs package.json package-lock.json
     requirements.txt cuts.json samples.py Mulholland.ttf lettering.json typeface.py NOTICES.txt README.md manifest.py
 '''.split()
