@@ -138,6 +138,7 @@ fn main() {
         let mut time = 0;
         let mut pointer_down = false;
         let mut dodge = O;
+        let mut held = O;
         let mut until = 0;
         let mut sidesteps = 0;
         for f in 0..6000 {
@@ -199,8 +200,8 @@ fn main() {
                         if let Some(b) = g.guards.iter().find(|b| {
                             let q = pos - b.p;
                             b.state == State::Patrol
-                                && b.warning() > 0.58
-                                && q.len() > 111.
+                                && b.warning() > 0.39
+                                && q.len() > 122.
                                 && q.len() < 310.
                                 && q.unit().dot(b.face) > 0.953
                                 && g.world.clear(pos, b.p)
@@ -212,7 +213,7 @@ fn main() {
                             } else {
                                 -side
                             };
-                            if clearance(choose) > 54. {
+                            if clearance(choose) > 47. {
                                 dodge = (choose * 0.86 - b.face * 0.55).unit();
                                 until = f + 19;
                                 sidesteps += 1;
@@ -222,6 +223,15 @@ fn main() {
                     if f < until {
                         dir = dodge;
                     }
+                }
+                if ape && g.player.leap.victim.is_some() {
+                    // Hold the approach during takeoff, then steer toward
+                    // the next opening as the last hit comes through.
+                    if g.player.leap.contact == 0 {
+                        dir = held;
+                    }
+                } else {
+                    held = dir;
                 }
                 if one {
                     let spot = view_center(800.) + world_to_display(dir * reach - g.cam.bias);

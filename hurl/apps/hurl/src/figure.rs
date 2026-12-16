@@ -475,8 +475,8 @@ impl View {
 }
 
 impl View {
-    // A knuckle gait has four contact phases. Shoulder and pelvis swing
-    // out of phase. A vault draws the knees up as both forearms unfold.
+    // The hands and feet are planted by the physics step. Shoulders
+    // move over the leading knuckle and the pelvis follows the spine.
     pub fn creature(&mut self, p: &Player, time: f32) {
         let action = p.leap;
         let lift = action.lift;
@@ -489,89 +489,108 @@ impl View {
         };
         let shadow = self.pos(p.p);
         let pace = p.pace.clamp(0., 1.);
-        let axis = p.face.rot(self.axis);
         let stride = p.stride;
-        let coil = 0.5 + 0.5 * (stride - 1.55).cos();
-        let bound = (0.5 + 0.5 * (stride + 0.32).cos()) * pace;
-        let pulse = (stride + 0.23).sin() * pace;
+        let pulse = (stride + 0.38).sin() * pace;
+        let coil = (0.5 + 0.5 * (stride * 2. - 1.2).cos()) * pace;
+        let bound = (0.5 + 0.5 * (stride * 2. + 0.7).cos()) * pace;
         let wall = action.wall.map_or(O, |w| w.normal.rot(self.axis));
         let brace = action.brace;
         let handhold = action.grip;
         let extension = action.reach;
         let breath = (time * 3.3).sin() * (1. - pace);
-        // Lift the articulated body away from the contact shadow. Near
-        // a wall the planted palm is pinned to the edge in world space.
-        let height = v(-2.8, -14.7) * lift + v(0., -2.3) * bound;
-        let center = shadow + height + wall * (brace * 1.4);
-        let fac = self.scale * (1. + lift * 0.143 - compression * 0.056 + bound * 0.033);
+        let torque = if action.paired {
+            0.
+        } else {
+            action.hand * (swiping * 2. - 1.) * swing
+        };
+        let forward = p.face.rot(self.axis);
+        let roll = -0.092 * pulse + action.lean * 0.27 + torque * 0.68;
+        let axis = forward.rot(V::dir(roll));
+        let hipdir = p.hips.rot(self.axis);
+        let flex = axis.perp().dot(hipdir) * pace;
+        let trail = axis.turn(hipdir, 0.45 + 0.31 * lift + 0.35 * pace);
+        // The cast shadow stays on the floor. Most of the readable
+        // height is in the outstretched spine and the folding hind legs.
+        let height = (v(-1.65, -8.9) * lift + v(0., -0.88) * bound) * self.scale;
+        // Sink towards the stone at impact, then unfold around fixed
+        // contacts as the torso turns back out into the room.
+        let contact = if action.bound.is_some() {
+            (1.8 - 3.8 * action.crush) * self.scale
+        } else {
+            1.4
+        };
+        let center = shadow + height + wall * (brace * contact);
+        let anchor = action
+            .wall
+            .filter(|_| action.bound.is_some() && brace > 0.)
+            .map(|w| {
+                let correction = (self.pos(w.plant) - shadow).clamp(10. * self.scale);
+                shadow - center - wall * (17.5 * self.scale) + correction
+            });
+        let fac = self.scale * (1. + lift * 0.099 - compression * 0.028 + bound * 0.014);
         let s = fac * 0.89;
         let d = axis * s;
         let n = d.perp();
-        let hipdir = p.hips.rot(self.axis);
-        let flex = axis.perp().dot(hipdir) * pace;
-        let trail = axis.turn(hipdir, 0.91 * lift + 0.44 * pace);
         let rump = trail * s;
-        let torque = if swiping > 0. {
-            action.hand * (swiping * 2. - 1.) * swing
-        } else {
-            0.
-        };
-        let waist = -rump
-            * (10.35 + extension * 6.8 - compression * 3.8 - pace * coil * 4. + bound * 3.)
-            + n * (1.24 * pulse - 4.6 * flex);
+        let waist = -rump * (13.4 + extension * 4.6 - compression * 3.9 - coil * 2.2 + bound * 1.9)
+            + n * (1.81 * pulse - 4.8 * flex - action.lean * 3.5);
         let shoulder = d
-            * (2.5 + 2.05 * bound - pace * coil * 2. + 0.55 * breath + extension * 4.6
-                - compression * 5.4
-                + swing * 3.1)
-            + n * (torque * 4. - pulse * 1.44 + flex * 1.6);
-        // Each paw stays in contact for the first part of its cycle,
-        // then folds under the elbow and swings forwards in recovery.
-        let paw_cycle = |side: f32, offset: f32, duty: f32| {
-            let t = (stride / std::f32::consts::TAU - offset - if side < 0. { 0.091 } else { 0. })
-                .rem_euclid(1.);
-            let swing = ((t - duty) / (1. - duty)).clamp(0., 1.);
-            let plant = if t < duty {
-                0.5 - t / duty
+            * (2.45 + 1.53 * bound - coil * 1.7 + 0.49 * breath + extension * 4.3
+                - compression * 5.3
+                + swing * 3.54
+                + action.crush * 2.8)
+            + n * (torque * 5.7 - pulse * 1.9 + flex * 1.6 + action.lean * 2.3);
+        let angle = |phase: f32| {
+            let travel = ease((1. - phase) * 1.42);
+            if action.paired {
+                1.16 - 1.07 * travel
+            } else if action.attack == Attack::Hook {
+                -0.95 + 2.33 * travel
+            } else if action.attack == Attack::Pass {
+                1.43 - 2.92 * travel
             } else {
-                ease(swing) - 0.5
-            };
-            let clearance = (std::f32::consts::PI * swing).sin().max(0.);
-            (plant * 97. * duty * pace / s * fac, clearance * pace)
+                1.22 - 2.44 * travel
+            }
         };
         let ambient = self.exposure(center);
         // Very short trails follow the actual three fingertips. Sample
         // recent orientations, with a separate turning radius per claw.
         if swiping > 0.19 && swiping < 0.91 {
-            let side = action.hand;
-            for j in [-1., 0., 1.] {
-                let mut last = None;
-                for t in (0..=10).rev() {
-                    let f = t as f32 * 0.1;
-                    let phase = (swiping + f * 0.246).min(1.);
-                    let past = (1.22 - ease((1. - phase) * 1.48) * 2.44) * side;
-                    let heading = axis.rot(V::dir(past));
-                    let tip = center
-                        + shoulder
-                        + heading * s * (31.1 + 2.25 * j)
-                        + heading.perp() * j * s;
-                    if let Some(prior) = last {
-                        let power = ease((swiping - 0.19) / 0.26);
-                        let color = mix(0xff616576, 0xfffffdf0, ((1. - f) * 241.) as u32);
-                        self.volume(
-                            prior,
-                            tip,
-                            0.12 + 0.59 * power * (1. - f),
-                            0.19 + 0.62 * power * (1. - f),
-                            color,
-                            0.35,
-                        );
+            for side in [-1., 1.] {
+                if !action.paired && side != action.hand {
+                    continue;
+                }
+                for j in [-1., 0., 1.] {
+                    let mut last = None;
+                    for t in (0..=10).rev() {
+                        let f = t as f32 * 0.1;
+                        let phase = (swiping + f * 0.236).min(1.);
+                        let past = angle(phase) * side;
+                        let heading = axis.rot(V::dir(past));
+                        let tip = center
+                            + shoulder
+                            + heading * s * (31.1 + 2.25 * j)
+                            + heading.perp() * j * s;
+                        if let Some(prior) = last {
+                            let power = ease((swiping - 0.19) / 0.26);
+                            let color = mix(0xff616576, 0xfffffdf0, ((1. - f) * 241.) as u32);
+                            self.volume(
+                                prior,
+                                tip,
+                                0.12 + 0.59 * power * (1. - f),
+                                0.19 + 0.62 * power * (1. - f),
+                                color,
+                                0.35,
+                            );
+                        }
+                        last = Some(tip);
                     }
-                    last = Some(tip);
                 }
             }
         }
+        let planted = p.paws.map(|paw| self.pos(paw.at) - center);
         let m = &mut self.figure;
-        let base = m.bounds(center, O, self.density, 43. * fac, &self.stock, axis);
+        let base = m.bounds(center, O, self.density, 46. * fac, &self.stock, axis);
         m.key = v(-0.56, -0.82);
         m.fill = 0.01 * ambient + lift * 0.018;
         // Cold shadows beneath chalk-white shoulder tufts and dark pads.
@@ -582,20 +601,38 @@ impl View {
         let ivory = 0xfffffbed;
         m.bone(waist, shoulder, 10., 15., 7.9 * s, 11.8 * s, shade);
         for side in [-1., 1.] {
-            let (back, up) = paw_cycle(side, 0.45, 0.193);
-            let (front, raised) = paw_cycle(side, 0., 0.215);
+            let j = usize::from(side > 0.);
+            let hand = p.paws[j];
+            let foot = p.paws[j + 2];
+            let fore = hand.weight * (1. - extension) * (1. - handhold);
+            let hind = foot.weight * (1. - extension) * (1. - handhold);
+            let up = foot.up * hind;
+            let raised = hand.up * fore;
+            let palm = planted[j];
+            let sole = planted[j + 2];
+            let front = (palm.dot(axis) / s - 12.).clamp(-15., 15.) * fore;
+            let back = (sole.dot(trail) / s + 16.).clamp(-13., 13.) * hind;
             let wallside = (-wall.dot(axis.perp()) * side * 2.).clamp(0., 1.) * brace;
-            let hip = waist + rump.perp() * side * 3.;
+            let hip = waist + rump.perp() * side * 3.36;
             let knee = hip
                 + rump.perp() * side * (6.75 - lift * 1.62 + up * 1.91)
                 + rump * (2.35 + back * 0.31 + compression * 3.6 + up * 4.2);
             let mut heel = rump.perp() * side * (6.41 + up * 3.)
                 - rump
-                    * (15.4 - back - 5.1 * up + extension * 10.7
+                    * (17.75 - back - 4.4 * up + extension * 8.7
                         - compression * 5.
                         - handhold * 5.);
             // The shins tuck on descent. One rear foot pushes off the wall.
-            heel = heel.to(-wall * 14.3 - axis * 10. - height, wallside);
+            heel = heel.to(sole + rump * (up * 2.1), hind);
+            let edge = if axis.dot(wall.perp()) > 0. {
+                wall.perp()
+            } else {
+                -wall.perp()
+            };
+            let toe = anchor.map_or(-wall * 14.3 - axis * 10. - height, |pin| {
+                pin + (wall * 0.64 - edge * 10.2) * self.scale
+            });
+            heel = heel.to(toe, wallside);
             m.bone(heel, knee, 4. + up * 4., 7.8, 3.1 * s, 5.3 * s, leather);
             m.bone(
                 waist + n * side * 2.9,
@@ -619,7 +656,7 @@ impl View {
             }
             let joint = shoulder + n * side * (11.5 + breath * 0.37 - compression * 1.1)
                 - d * (torque * side * 4. - front * 0.26);
-            let arm = side == action.hand && swiping > 0.;
+            let arm = (action.paired || side == action.hand) && swiping > 0.;
             let tuck = handhold;
             let stem = joint
                 + n * side * (6.8 + raised * 3.5 + compression * 2.1 - extension * 5.5)
@@ -629,13 +666,12 @@ impl View {
                 * (17.6 - compression * 3.7 - extension * 7.7 - tuck * 6.3 + raised * 1.35)
                 + d * (14.65 + front + extension * 14.2 - compression * 7.3 + tuck * 2.7
                     - raised * 5.5);
-            let edge = if axis.dot(wall.perp()) > 0. {
-                wall.perp()
-            } else {
-                -wall.perp()
-            };
-            grip = grip.to(-wall * 16.8 + edge * 7.8 - height, wallside);
-            let swipe_angle = (1.22 - ease((1. - swiping) * 1.48) * 2.44) * side;
+            grip = grip.to(palm - d * raised * 1.95, fore);
+            let catch = anchor.map_or(-wall * 16.8 + edge * 7.8 - height, |pin| {
+                pin + (edge * 8.2 - wall * 1.65) * self.scale
+            });
+            grip = grip.to(catch, wallside);
+            let swipe_angle = angle(swiping) * side;
             let sweep = axis.rot(V::dir(swipe_angle));
             let arc = if arm { swing.sqrt() } else { 0. };
             let wrist = grip.to(shoulder + sweep * 24. * s, arc);
@@ -656,7 +692,14 @@ impl View {
             let fingers = d
                 .rot(V::dir(-side * (0.42 + tuck * 0.34)))
                 .to(sweep * s, arc)
-                .to(edge * s, wallside);
+                .to(
+                    if anchor.is_some() {
+                        (edge - wall * 0.32).unit() * s
+                    } else {
+                        edge * s
+                    },
+                    wallside,
+                );
             for j in [-1., 0., 1.] {
                 let heading = fingers.rot(V::dir(0.18 * j));
                 let base = wrist + fingers.perp() * j * 2.44;
@@ -724,8 +767,8 @@ impl View {
             3.2 * s,
             mane,
         );
-        let h = shoulder + d * (7.1 + breath * 0.5 - lift * 0.7)
-            - n * (torque * 2.8 + axis.perp().dot(trail) * 2.5);
+        let h = shoulder + d * (7.1 + breath * 0.5 - lift * 0.7 + action.crush * 1.85)
+            - n * (torque * 2.4 + axis.perp().dot(trail) * 2.5 + roll * 4.9);
         m.ball(h, 24., 8.1 * s, leather);
         m.bone(
             h - d * 1.2,

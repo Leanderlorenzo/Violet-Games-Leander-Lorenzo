@@ -49,6 +49,21 @@ pub extern "C" fn reset(stage: i32) {
 pub extern "C" fn contact(id: i32, kind: i32, x: f32, y: f32) {
     with_game(|b| b.c.event(id, kind, v(x, y), b.v.height as f32))
 }
+// A mouse click while using movement keys bypasses the walking
+// pointer. Preserve its exact world position for wall jumps too.
+#[no_mangle]
+pub extern "C" fn jump_click(x: f32, y: f32) -> i32 {
+    with_game(|b| {
+        let point = scene_point(&b.g, v(x, y), b.v.height as f32);
+        if b.g.player.beast && (b.g.on_wall(point) || b.g.can_redirect()) {
+            b.g.queue_jump(point);
+            b.g.active = true;
+            1
+        } else {
+            0
+        }
+    })
+}
 #[no_mangle]
 pub extern "C" fn blur() {
     with_game(|b| {

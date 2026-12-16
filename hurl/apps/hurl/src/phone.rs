@@ -86,6 +86,7 @@ pub fn run() {
         last = start;
         contacts.flush(&mut control, clock.elapsed().as_secs_f32(), HEIGHT as f32);
         let input = control.read(&game, dt, HEIGHT as f32);
+        let was_braced = game.player.leap.hop && game.player.leap.landed;
         let before = (
             game.player.ammo,
             game.splashes.len(),
@@ -102,7 +103,9 @@ pub fn run() {
             violet::haptic("commit");
         } else if game.splashes.len() > before.1 && game.player.beast {
             violet::haptic("press");
-        } else if game.player.ammo < before.0 {
+        } else if (!was_braced && game.player.leap.hop && game.player.leap.landed)
+            || game.player.ammo < before.0
+        {
             violet::haptic("tick");
         } else if game.player.ammo > before.0 {
             violet::haptic("commit");

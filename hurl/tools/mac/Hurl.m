@@ -33,6 +33,7 @@ extern void blur(void);
 extern int at_rest(void);
 extern void display_density(size_t scale);
 extern void contact(int id, int phase, float x, float y);
+extern int jump_click(float x,float y);
 extern const uint32_t *tick(float dt,float dx,float dy,float mx,float my,int flags);
 
 @interface GameView : NSView <NSWindowDelegate> {
@@ -123,7 +124,7 @@ extern const uint32_t *tick(float dt,float dx,float dy,float mx,float my,int fla
     steering=!([keys containsObject:@"w"] || [keys containsObject:@"a"] ||
                [keys containsObject:@"s"] || [keys containsObject:@"d"]);
     if (steering) [self sendContact:1];
-    else left=hit=YES;
+    else if (!jump_click(aim.x,aim.y)) left=hit=YES;
 }
 - (void)rightMouseDown:(NSEvent*)e { [self mouseMoved:e];right=YES;paused=NO; }
 - (void)mouseUp:(NSEvent*)e {

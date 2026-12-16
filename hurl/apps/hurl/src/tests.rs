@@ -557,6 +557,9 @@ fn creature_vaults_above_the_guard_then_grips_and_swipes() {
     let mut g = Game::new(0);
     g.player.beast = true;
     g.guards.truncate(1);
+    // Approach from behind. The new frontal catch lands on the near
+    // shoulder instead of passing through and reversing in the air.
+    g.guards[0].face = v(1., 0.);
     let mut peak = 0f32;
     let mut hands = Vec::new();
     let mut clung = false;
@@ -1036,4 +1039,370 @@ fn incoming_streak_hits_the_pier_before_the_creature() {
     assert!(!g.chips.is_empty());
     advance(&mut g, 30, Input::default());
     assert_eq!(g.player.hp, 3);
+}
+
+#[test]
+fn creature_selects_different_attacks_by_entry_and_changes_the_follow_up() {
+    use Attack::*;
+    for (mode, prev, speed, range, side, hits) in [
+        (Catch, None, 0., 80., 0., 3),
+        (Drive, None, 181., 98., 0., 2),
+        (Pass, None, 180., 98., 0.44, 3),
+        (Hook, None, 0., 37., 0., 2),
+        (Pass, Some(Drive), 181., 98., 0., 3),
+    ] {
+        let mut g = Game::new(2);
+        let motion = V::dir(side);
+        g.guards.truncate(1);
+        g.guards[0].p = g.player.p + v(range, 0.);
+        g.player.beast = true;
+        g.player.vel = motion * speed;
+        g.player.previous_attack = prev;
+        let mut top = 0f32;
+        let mut paired = false;
+        let mut time_to_first = None;
+        for frame in 0..170 {
+            let before = g.player.p;
+            g.advance(STEP, walk(motion));
+            let a = g.player.leap;
+            if frame == 0 {
+                assert_eq!(a.attack, mode);
+            }
+            assert!((before - g.player.p).len() < 6.4, "{mode:?} frame {frame}");
+            if a.lift > 0.33 {
+                assert!(g.player.face.x > 0.93, "{mode:?} spun around")
+            }
+            paired |= a.paired && a.slice > 0.;
+            top = top.max(a.lift);
+            if time_to_first.is_none() && g.guards[0].wounds > 0 {
+                time_to_first = Some(frame);
+            }
+            if g.guards[0].state == State::Gone {
+                break;
+            }
+        }
+        assert_eq!(g.guards[0].state, State::Gone, "{mode:?}");
+        assert_eq!(g.splashes.len(), hits, "{mode:?}");
+        assert_eq!(g.player.previous_attack, Some(mode));
+        assert_eq!(top > 0.5, mode == Catch);
+        assert_eq!(paired, mode == Drive);
+        match mode {
+            Catch => assert!(time_to_first.unwrap() > 60),
+            Hook => assert!(time_to_first.unwrap() < 21),
+            _ => assert!(time_to_first.unwrap() < 50),
+        }
+    }
+}
+
+#[test]
+fn reversing_before_launch_breaks_the_catch_without_damaging_the_guard() {
+    let mut g = Game::new(0);
+    g.player.beast = true;
+    g.guards.truncate(1);
+    advance(&mut g, 6, walk(v(1., 0.)));
+    assert!(g.player.leap.victim.is_some());
+    advance(&mut g, 18, walk(v(-1., 0.)));
+    assert_eq!(g.player.leap.victim, None);
+    assert!(g.player.p.x < 277.);
+    assert_eq!(g.guards[0].wounds, 0);
+}
+
+#[test]
+fn losing_a_target_in_flight_keeps_the_arc_and_landing() {
+    let mut g = Game::new(0);
+    g.player.beast = true;
+    g.guards.truncate(1);
+    advance(&mut g, 20, walk(v(1., 0.)));
+    assert!(g.player.leap.lift > 0.92);
+    g.guards[0].state = State::Gone;
+    for _ in 0..46 {
+        let lift = g.player.leap.lift;
+        g.advance(STEP, Input::default());
+        assert!((g.player.leap.lift - lift).abs() < 0.115);
+    }
+    assert!(g.player.leap.victim.is_none());
+    assert!(g.player.p.x > 354.);
+    assert_eq!(g.player.leap.lift, 0.);
+    assert!(g.splashes.is_empty());
+}
+
+#[test]
+fn bent_finish_follows_the_last_drag_and_the_next_stride() {
+    let run = |turn: f32| {
+        let mut g = Game::new(2);
+        g.guards.truncate(1);
+        g.guards[0].p = g.player.p + v(80., 0.);
+        g.player.beast = true;
+        for _ in 0..170 {
+            let dir = if g.player.leap.landed {
+                v(0., turn)
+            } else {
+                v(1., 0.)
+            };
+            g.advance(STEP, walk(dir));
+            if g.guards[0].state == State::Gone {
+                break;
+            }
+        }
+        assert_eq!(g.guards[0].state, State::Gone);
+        assert!(g.player.vel.y * turn > 60.);
+        g.guards[0].p.y
+    };
+    assert!(run(1.) - run(-1.) > 20.);
+}
+
+#[test]
+fn paws_hold_the_floor_on_straight_runs() {
+    let mut g = Game::new(2);
+    g.guards.clear();
+    g.player.beast = true;
+    let mut held = [0; 4];
+    for tick in 0..200 {
+        let old = g.player.paws;
+        g.advance(STEP, walk(v(1., 0.)));
+        if tick > 40 {
+            for (j, paw) in g.player.paws.iter().enumerate() {
+                if paw.up == 0. && old[j].up == 0. && (paw.at - old[j].at).len() < 0.01 {
+                    held[j] += 1;
+                }
+            }
+        }
+    }
+    assert!(held.iter().all(|&n| n > 19), "{held:?}");
+}
+
+#[test]
+fn pistol_cone_and_limb_throw_are_reduced_but_the_shot_still_lands() {
+    let mut g = Game::new(0);
+    let mut view = View::new(800);
+    view.draw(&g);
+    let direct = view.lux.iter().map(|l| l.direct).fold(0f32, f32::max);
+    assert!(direct > 0.61 && direct <= 1.13, "{direct}");
+    let mut seen = 0;
+    for _ in 0..80 {
+        g.advance(STEP, walk(v(1., 0.)));
+        for c in &g.chips[seen..] {
+            if c.color == 1 || c.color == 3 {
+                assert!(c.speed.len() < 481. && c.vz < 80.);
+            }
+        }
+        seen = g.chips.len();
+    }
+    assert_eq!(g.guards[0].state, State::Gone);
+    assert!(
+        g.chips
+            .iter()
+            .filter(|c| c.color == 1 || c.color == 3)
+            .count()
+            >= 5
+    );
+}
+
+#[test]
+fn a_wall_tap_in_an_empty_gallery_grips_then_pushes_back_to_ground() {
+    use crate::audio::Sound;
+    let mut g = Game::new(2);
+    g.guards.clear();
+    g.player.beast = true;
+    let mut c = Controls::default();
+    let mut sounds = vec![];
+    let mut brace = 0;
+    let mut palm = None;
+    let mut peaks = [0f32; 2];
+    tap(&mut c, touch_point(&g, v(455., 86.), 800.), 800.);
+    for _ in 0..240 {
+        let last = g.player.p;
+        touch_frames(&mut g, &mut c, 1, STEP, 800.);
+        let a = g.player.leap;
+        assert!((g.player.p - last).len() < 5.4);
+        assert!((g.world.resolve(g.player.p, 14.8) - g.player.p).len() < 0.05);
+        peaks[usize::from(brace > 0)] = peaks[usize::from(brace > 0)].max(a.lift);
+        if a.landed && a.brace > 0.999 {
+            let wall = a.wall.unwrap();
+            assert!(wall.normal.y > 0.999);
+            assert!((wall.plant - v(455., 123.5)).len() < 0.2);
+            assert!((g.player.p - wall.plant).len() < 0.15);
+            palm = Some(g.player.p);
+            brace += 1;
+        }
+        for cue in &g.audio.cues {
+            if matches!(cue.sound, Sound::Leap | Sound::Stone | Sound::Land) {
+                sounds.push(cue.sound);
+            }
+        }
+    }
+    assert_eq!(
+        sounds,
+        vec![Sound::Leap, Sound::Stone, Sound::Leap, Sound::Land]
+    );
+    assert!((65..=75).contains(&brace));
+    assert!(peaks.iter().all(|&p| p > 0.67));
+    assert!(g.player.p.y > palm.unwrap().y + 25.);
+    assert!(!g.player.leap.hop && g.player.leap.lift == 0.);
+}
+
+#[test]
+fn fast_taps_chain_wall_floor_wall_and_opposite_wall_at_phone_rates() {
+    use crate::audio::Sound;
+    for hz in [20, 30, 60, 120] {
+        let mut g = Game::new(2);
+        g.guards.clear();
+        g.player.beast = true;
+        let mut c = Controls::default();
+        let mut landed = Vec::new();
+        let mut sounds = Vec::new();
+        let points = [v(455., 86.), v(400., 185.), v(515., 293.), v(455., 84.)];
+        for frame in 0..hz * 4 {
+            for (n, pt) in points.iter().enumerate() {
+                if frame == [0, hz / 5, hz * 2 / 5, hz * 4 / 5][n] {
+                    let pos = touch_point(&g, *pt, 800.);
+                    assert!(
+                        (0. ..360.).contains(&pos.x) && (0. ..800.).contains(&pos.y),
+                        "{pos:?}"
+                    );
+                    tap(&mut c, pos, 800.);
+                }
+            }
+            let old = g.player.p;
+            touch_frames(&mut g, &mut c, 1, 1. / hz as f32, 800.);
+            assert!(
+                (g.world.resolve(g.player.p, 14.85) - g.player.p).len() < 0.05,
+                "{:?}",
+                g.player.p
+            );
+            assert!((old - g.player.p).len() < 485. / hz as f32);
+            for cue in &g.audio.cues {
+                if matches!(cue.sound, Sound::Land | Sound::Stone) {
+                    sounds.push(cue.sound);
+                    landed.push(g.player.p)
+                }
+            }
+        }
+        assert_eq!(
+            sounds,
+            [
+                Sound::Stone,
+                Sound::Land,
+                Sound::Stone,
+                Sound::Stone,
+                Sound::Land
+            ],
+            "{hz} {landed:?}"
+        );
+        for (actual, goal) in landed.iter().zip([
+            v(455., 123.5),
+            v(400., 185.),
+            v(515., 257.5),
+            v(455., 123.5),
+        ]) {
+            assert!((*actual - goal).len() < 0.6, "{hz} {landed:?}");
+        }
+    }
+}
+
+#[test]
+fn guard_side_wall_jump_can_be_redirected_to_safety_in_flight() {
+    let mut g = Game::new(0);
+    g.player.beast = true;
+    g.guards.truncate(1);
+    let mut c = Controls::default();
+    tap(&mut c, touch_point(&g, v(338., 151.), 800.), 800.);
+    touch_frames(&mut g, &mut c, 15, 1. / 60., 800.);
+    assert!(g.can_redirect());
+    let floor = v(240., 197.);
+    tap(&mut c, touch_point(&g, floor, 800.), 800.);
+    touch_frames(&mut g, &mut c, 48, 1. / 60., 800.);
+    assert!(!g.player.leap.hop);
+    assert!((g.player.p - floor).len() < 3., "{:?}", g.player.p);
+    assert!(g.player.leap.victim.is_none());
+    assert_eq!(g.guards[0].wounds, 0);
+}
+
+#[test]
+fn a_change_of_form_clears_every_buffered_landing() {
+    let mut g = Game::new(2);
+    g.guards.clear();
+    g.player.beast = true;
+    for tap in [v(455., 86.), v(400., 185.), v(515., 293.)] {
+        g.advance(
+            1. / 60.,
+            Input {
+                point: Some(tap),
+                ..Default::default()
+            },
+        );
+    }
+    let pos = g.player.p;
+    for _ in 0..2 {
+        g.advance(
+            1. / 60.,
+            Input {
+                select: 6,
+                ..Default::default()
+            },
+        );
+    }
+    advance(&mut g, 140, Input::default());
+    assert!((g.player.p - pos).len() < 0.05);
+    assert!(!g.player.leap.hop);
+}
+
+fn catch_vault_pier() -> (Game, Controls) {
+    let mut g = Game::new(2);
+    g.guards.clear();
+    g.player.beast = true;
+    let mut c = Controls::default();
+    tap(&mut c, touch_point(&g, v(455., 86.), 800.), 800.);
+    for _ in 0..120 {
+        touch_frames(&mut g, &mut c, 1, STEP, 800.);
+        if g.player.leap.landed && g.player.leap.hop {
+            return (g, c);
+        }
+    }
+    panic!("missed pillar")
+}
+
+#[test]
+fn a_touch_started_just_before_release_holds_the_wall_until_liftoff() {
+    let (mut g, mut c) = catch_vault_pier();
+    touch_frames(&mut g, &mut c, 65, STEP, 800.);
+    let expected = v(403., 198.);
+    let pt = touch_point(&g, expected, 800.);
+    c.event(1, 1, pt, 800.);
+    touch_frames(&mut g, &mut c, 15, STEP, 800.);
+    assert!(g.player.leap.landed && g.player.leap.brace == 1.);
+    c.event(1, 3, pt, 800.);
+    touch_frames(&mut g, &mut c, 80, STEP, 800.);
+    assert!(!g.player.leap.hop);
+    assert!((g.player.p - expected).len() < 0.2);
+}
+
+#[test]
+fn a_second_floor_tap_is_saved_behind_the_next_wall() {
+    let (mut g, mut c) = catch_vault_pier();
+    let goal = v(562., 191.);
+    for (p, dt) in [(v(400., 185.), 20), (v(515., 293.), 8), (goal, 228)] {
+        tap(&mut c, touch_point(&g, p, 800.), 800.);
+        touch_frames(&mut g, &mut c, dt, STEP, 800.);
+    }
+    assert!(!g.player.leap.hop);
+    assert!((g.player.p - goal).len() < 0.2, "{:?}", g.player.p);
+}
+
+#[test]
+fn a_door_between_the_wall_and_the_tap_stops_the_rebound() {
+    let (mut g, mut c) = catch_vault_pier();
+    g.world.doors.push(crate::world::Door {
+        pivot: v(418., 180.),
+        len: 80.,
+        closed: v(1., 0.),
+        angle: 0.,
+        speed: 0.,
+    });
+    tap(&mut c, touch_point(&g, v(455., 242.), 800.), 800.);
+    for _ in 0..115 {
+        touch_frames(&mut g, &mut c, 1, STEP, 800.);
+        assert!(g.player.p.y < 180.);
+    }
+    assert!(g.player.p.y > 160. && !g.player.leap.hop);
 }

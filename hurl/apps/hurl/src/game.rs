@@ -14,6 +14,9 @@ pub struct Input {
     pub trigger: bool,
     pub select: u8,
     pub point: Option<V>,
+    // A touch began on the wall or in flight. Wait for a tap or drag
+    // decision before taking the automatic rebound.
+    pub choosing_landing: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum State {
@@ -123,42 +126,18 @@ impl Guard {
         }
     }
 }
-#[derive(Clone, Copy, Default)]
-pub struct Rebound {
-    pub plant: V,
-    pub normal: V,
-    pub touch: f32,
-}
-pub const LOAD: f32 = 0.152;
-pub const BRACE: f32 = 0.115;
-const STROKES: [f32; 3] = [0.098, 0.305, 0.524];
-#[derive(Clone, Copy, Default)]
-pub struct Leap {
-    pub wall: Option<Rebound>,
-    pub brace: f32,
-    pub grip: f32,
-    pub reach: f32,
-    pub landed: bool,
-    pub launch: V,
-    pub hop: bool,
-    pub travel: f32,
-    pub twist: f32,
-    pub victim: Option<usize>,
-    pub start: V,
-    pub facing: V,
-    pub timer: f32,
-    pub duration: f32,
-    pub lift: f32,
-    pub curl: f32,
-    pub slice: f32,
-    pub hand: f32,
-    pub contact: u8,
-}
+#[path = "hunt.rs"]
+mod hunt;
+pub use hunt::{Attack, Leap, Paw};
+const STRIDE_BEAST: f32 = 84.;
 pub struct Player {
     pub ammo: u8,
     pub reload: f32,
     pub beast: bool,
     pub leap: Leap,
+    pub paws: [Paw; 4],
+    pub previous_attack: Option<Attack>,
+    pub lead: f32,
     pub can_bank: bool,
     pub bank_rest: f32,
     pub recovery: f32,
@@ -297,10 +276,12 @@ impl Camera {
         // Follow the path of the jump, not the direction of the shoulders
         // as they twist around to grip a guard. Preserve impact impulses.
         if p.beast {
-            target = if p.leap.victim.is_some() {
-                p.leap.facing * 16.
+            target = if let Some(path) = p.leap.bound {
+                path.look_ahead(p)
+            } else if p.leap.victim.is_some() || p.leap.hop {
+                p.leap.facing * 21.
             } else {
-                (look + p.vel * 0.05).clamp(41.)
+                (p.desired * 12. + p.vel * 0.052).clamp(30.)
             };
         }
         // Frame the right-hand junction while the long outside wall
@@ -339,7 +320,7 @@ pub struct Game {
     pub stage: u8,
     pub mark: Option<V>,
     mark_time: f32,
-    wall_tap: Option<V>,
+    jump_taps: std::collections::VecDeque<V>,
     pub world: World,
     pub player: Player,
     pub cam: Camera,
@@ -379,6 +360,9 @@ impl Game {
             recovery: 0.,
             beast: false,
             leap: Leap::default(),
+            paws: [Paw::default(); 4],
+            previous_attack: None,
+            lead: 1.,
             can_bank: false,
             bank_rest: 0.,
             p,
@@ -403,7 +387,7 @@ impl Game {
             audio: Track::new(),
             mark: None,
             mark_time: 0.,
-            wall_tap: None,
+            jump_taps: Default::default(),
             world,
             guards,
             player,
@@ -454,9 +438,12 @@ impl Game {
                     Sound::Change
                 });
                 self.player.leap = Leap::default();
+                self.player.paws = [Paw::default(); 4];
+                self.player.previous_attack = None;
+                self.player.lead = 1.;
                 self.player.can_bank = false;
                 self.player.bank_rest = 0.;
-                self.wall_tap = None;
+                self.jump_taps.clear();
                 self.player.pace = 0.;
                 self.player.stride = 0.;
                 self.player.vel = O;
@@ -475,7 +462,7 @@ impl Game {
         }
         if let Some(dest) = i.point {
             if self.player.beast {
-                self.wall_tap = Some(dest)
+                self.queue_jump(dest)
             } else {
                 self.mark = Some(dest);
                 self.mark_time = 0.8;
@@ -528,7 +515,7 @@ impl Game {
                 self.player.p.x += stride;
                 self.player.stride += stride
                     * if self.player.beast {
-                        std::f32::consts::TAU / 97.
+                        std::f32::consts::TAU / STRIDE_BEAST
                     } else {
                         0.077
                     };
@@ -635,7 +622,7 @@ impl Game {
         }
         if p.beast {
             let drive = (p.stride - 0.64).cos();
-            desire = desire * (1. + 0.15 * drive * p.pace);
+            desire = desire * (1. + 0.045 * drive * p.pace);
         }
         let accel = if desire.len2() < 50. {
             31.
@@ -664,16 +651,17 @@ impl Game {
         let step = p.p - before;
         let previous = p.stride;
         if p.beast {
-            p.stride += step.len() * std::f32::consts::TAU / 97.;
-            // One front pair, then a lighter push from the rear.
-            for (part, gain) in [(0.0, 0.93), (0.45, 0.57)] {
+            p.stride += step.len() * std::f32::consts::TAU / STRIDE_BEAST;
+            // The leading knuckle lands before its partner. Footfall
+            // sounds use the same phase as the two planted hands.
+            for (part, gain) in [(0.0, 0.83), (0.31, 0.57)] {
                 let phase = |s: f32| (s / std::f32::consts::TAU - part).floor();
                 if phase(previous) != phase(p.stride) && step.len() > 0.26 {
                     self.audio
                         .at(Sound::Bound, O, gain * p.pace.clamp(0.45, 1.));
                 }
             }
-            p.pace += (step.len() / (STEP * top) - p.pace).clamp(-0.35, 0.35) * 0.22;
+            p.pace += (step.len() / (STEP * top) - p.pace).clamp(-0.42, 0.42) * 0.19;
         } else {
             let landed = |phase: f32| ((phase / std::f32::consts::PI) + 0.5) as i32;
             let foot = landed(previous);
@@ -694,7 +682,7 @@ impl Game {
             } else {
                 p.face
             },
-            if p.beast { 7.8 * STEP } else { 12. * STEP },
+            if p.beast { 6.6 * STEP } else { 12. * STEP },
         );
         if p.hp < 3 {
             p.trail -= step.len();
@@ -947,9 +935,12 @@ impl Game {
             }
             if self.player.beast
                 && self.player.leap.victim == Some(k)
-                && self.player.leap.timer >= LOAD
+                && self.player.leap.timer >= self.player.leap.lock_time()
             {
                 self.guards[k].committed = false;
+                self.guards[k].stun = (g.stun - STEP).max(0.);
+                self.guards[k].vel = g.vel * 0.85;
+                self.guards[k].recoil = (g.recoil - STEP).max(0.);
                 continue;
             }
             g.recoil = (g.recoil - STEP).max(0.);
@@ -1310,12 +1301,13 @@ impl Game {
                     2 | 4 => self.rng.range(45., 133.),
                     _ => self.rng.range(90., 450.),
                 };
+            let limb = !self.player.beast && matches!(color, 1 | 3);
             self.chips.push(Chip {
                 p,
-                speed,
+                speed: speed * if limb { 0.79 } else { 1. },
                 height: if color == 2 { 0.8 } else { 5. },
-                vz: self.rng.range(24., 91.),
-                spin: self.rng.range(-17., 17.),
+                vz: self.rng.range(24., 91.) * if limb { 0.87 } else { 1. },
+                spin: self.rng.range(-17., 17.) * if limb { 0.84 } else { 1. },
                 r,
                 color,
                 angle: self.rng.f() * 6.28,
@@ -1386,391 +1378,6 @@ impl Game {
         }
         if self.chips.len() > 1400 {
             self.chips.drain(..self.chips.len() - 1400);
-        }
-    }
-}
-
-// A rebound is a real two-leg path. Test the whole body along both
-// segments before committing, keeping the landing on the visible side.
-fn bank_path(w: &World, from: V, guard: &Guard, tap: Option<V>) -> Option<Rebound> {
-    let toward = guard.p - from;
-    let dist = toward.len();
-    if dist < 48. || dist > 158. || !w.clear(from, guard.p) {
-        return None;
-    }
-    let dest = w.resolve(guard.p - guard.face * 16., 14.);
-    let mut best = None;
-    let mut cost = f32::MAX;
-    let midpoint = from.to(guard.p, 0.44);
-    let open = |a: V, b: V| {
-        w.clear(a, b)
-            && (1..=12).all(|i| {
-                let v = a.to(b, i as f32 / 12.);
-                (w.resolve(v, 13.8) - v).len2() < 0.16
-            })
-    };
-    for wall in &w.walls {
-        if wall.hi.x < midpoint.x - 96.
-            || wall.lo.x > midpoint.x + 96.
-            || wall.hi.y < midpoint.y - 96.
-            || wall.lo.y > midpoint.y + 96.
-        {
-            continue;
-        }
-        for (index, &normal) in wall.normals.iter().enumerate() {
-            if toward.unit().dot(normal).abs() > 0.66 {
-                continue;
-            }
-            let a = wall.points[index];
-            let b = wall.points[(index + 1) % wall.points.len()];
-            let half = (b - a).len() * 0.5;
-            if half < 17. {
-                continue;
-            }
-            let along = (b - a).unit();
-            let edge = near_seg(midpoint, a + along * 14., b - along * 14.);
-            let plant = edge + normal * 18.0;
-            let first = plant - from;
-            let out = dest - plant;
-            let height = (midpoint - edge).dot(normal);
-            if !(25.0..=88.).contains(&height)
-                || first.dot(normal) > -6.
-                || out.dot(normal) < 11.
-                || first.len() > 103.
-                || out.len() > 140.
-                || first.len() < 22.
-                || out.len() < 22.
-                || first.dot(toward) < 0.
-                || out.dot(toward) < 0.
-            {
-                continue;
-            }
-            let score = if let Some(point) = tap {
-                let d = (point - edge).len();
-                if d > 60. || (point - edge).dot(normal) > 5. {
-                    continue;
-                }
-                d
-            } else {
-                if height < 33. || first.len() + out.len() > dist + 72. {
-                    continue;
-                }
-                (height - 51.).abs() + 0.18 * (first.len() + out.len())
-            };
-            if score < cost && open(from, plant) && open(plant, dest) {
-                best = Some(Rebound {
-                    plant,
-                    normal,
-                    touch: LOAD + 0.144 + first.len() * 0.00122,
-                });
-                cost = score;
-            }
-        }
-    }
-    best
-}
-impl Game {
-    pub fn wall_attack(&self, tap: V) -> Option<(usize, Rebound)> {
-        let p = &self.player;
-        if !p.beast
-            || p.leap.hop
-            || p.leap.victim.is_some()
-            || (tap - p.p).len() > 170.
-            || !self
-                .world
-                .walls
-                .iter()
-                .any(|wall| wall.push(tap, 4.).len2() > 0.)
-        {
-            return None;
-        }
-        self.guards
-            .iter()
-            .enumerate()
-            .filter(|(_, b)| b.state == State::Patrol)
-            .filter_map(|(k, b)| bank_path(&self.world, p.p, b, Some(tap)).map(|r| (k, r)))
-            .min_by_key(|(k, r)| {
-                ((tap - r.plant).len() + 0.27 * (p.p - self.guards[*k].p).len()) as i32
-            })
-    }
-
-    fn hunt(&mut self, i: Input) {
-        let tap = self.wall_tap.take();
-        let chosen = tap.and_then(|point| self.wall_attack(point));
-        let p = &mut self.player;
-        let mut a = p.leap;
-        a.slice = (a.slice - STEP / 0.193).max(0.);
-        if a.hop {
-            a.timer += STEP;
-            let t = ((a.timer - 0.114) / (a.duration - 0.114)).clamp(0., 1.);
-            a.curl = ease(a.timer / 0.114) * (1. - ease(t * 4.));
-            a.lift = 0.75 * 4. * t * (1. - t);
-            a.reach = 0.74 * a.lift;
-            let dest = a.start + a.facing * (a.travel * t * (1.16 - 0.16 * t) - a.curl * 3.);
-            let next = self.world.resolve(dest, 15.);
-            if self.world.clear(p.p, next) && (p.p - next).len() < 6. {
-                p.vel = (next - p.p) * (1. / STEP);
-                p.p = next;
-            }
-            p.face = p.face.turn(a.facing, 12. * STEP);
-            p.hips = p.hips.turn(p.face, 9. * STEP);
-            p.pace *= 0.90;
-            if a.timer >= 0.067 && a.timer - STEP < 0.067 {
-                self.audio.at(Sound::Leap, O, 0.8)
-            }
-            let left = a.duration - a.timer;
-            if left <= 0.073 && left + STEP > 0.073 {
-                self.audio.play(Sound::Slash);
-                a.slice = 1.;
-            }
-            if t >= 1. {
-                self.audio.at(Sound::Land, O, 0.59);
-                self.cam.punch(a.facing, 0.063);
-                p.cooldown = 0.116;
-                p.vel = a.facing * 74.;
-                a.hop = false;
-                p.leap = a;
-                if let (_, Some(id)) = self.world.ray(p.p, p.face, 46.) {
-                    self.ignite(id)
-                }
-            } else {
-                p.leap = a;
-            }
-            return;
-        }
-        if let Some(k) = a.victim {
-            let b = self.guards[k];
-            if b.state == State::Gone {
-                p.vel = p.vel.clamp(90.);
-                p.leap = Leap::default();
-                p.cooldown = 0.11;
-                return;
-            }
-            a.timer += STEP;
-            let since = a.timer - a.duration;
-            let old = p.p;
-            let end = self.world.resolve(b.p - b.face * 16., 14.);
-            let facing = a.facing;
-            let launch = if let Some(w) = a.wall {
-                (w.plant - a.start).unit()
-            } else {
-                facing
-            };
-            let begin = a.wall.map_or(LOAD, |w| w.touch + BRACE);
-            let progress = ((a.timer - begin) / (a.duration - begin)).clamp(0., 1.);
-            let t = progress;
-            let start = a.wall.map_or(a.start - launch * 5.4, |w| w.plant);
-            let mut next;
-            a.brace = 0.;
-            a.curl = 0.;
-            a.reach = 0.;
-            if a.timer < LOAD {
-                // Continue a fraction of the approach before sitting back.
-                let u = a.timer / LOAD;
-                a.curl = ease(u);
-                next = a.start + a.launch * (u * (1. - u) * LOAD * 0.53) - launch * (5.4 * a.curl);
-                p.face = p.face.turn(launch, STEP * 12.);
-            } else if let Some(w) = a.wall.filter(|_| a.timer < begin) {
-                let u = ((a.timer - LOAD) / (w.touch - LOAD)).clamp(0., 1.);
-                let planted = ((a.timer - w.touch) / BRACE).clamp(0., 1.);
-                a.curl = 1. - ease(u * 3.);
-                a.brace = ease((u - 0.60) * 2.5);
-                a.lift = 0.39 * u + 0.32 * 4. * u * (1. - u) - 0.075 * ease(planted);
-                a.reach = ease(u * 2.8) * (1. - ease((u - 0.75) * 4.));
-                next = (a.start - launch * 5.4).to(w.plant, u * (1.19 - 0.19 * u));
-                if a.timer >= w.touch && a.timer - STEP < w.touch {
-                    self.audio.at(Sound::Bound, -w.normal * 120., 1.16);
-                    self.audio.at(Sound::Stone, -w.normal * 80., 0.57);
-                    self.cam.punch(-w.normal, 0.059);
-                }
-                p.face = p
-                    .face
-                    .turn((end - w.plant).unit(), STEP * 11. * ease((u - 0.65) * 2.));
-            } else if since < 0. {
-                let rise = if a.wall.is_some() { 0.315 } else { 0. };
-                a.lift = (4. * t * (1. - t) + rise * (1. - t) * (1. - t)).min(1.);
-                a.brace = if a.wall.is_some() {
-                    1. - ease(t * 3.7)
-                } else {
-                    0.
-                };
-                a.curl = if a.wall.is_none() {
-                    1. - ease(t * 4.8)
-                } else {
-                    0.
-                };
-                a.reach = ease(t / 0.29) * (1. - ease((t - 0.54) / 0.41));
-                // Hold the initial heading through takeoff. Spread the turn
-                // over the upper arc, with a stable sign even head-on.
-                let travel = (end - start).unit();
-                let turn = travel.perp().dot(b.face).atan2(travel.dot(b.face));
-                if t < 0.10 {
-                    a.twist = turn;
-                }
-                let pose = travel.rot(V::dir(a.twist * ease((t - 0.10) / 0.90)));
-                p.face = p.face.turn(pose, STEP * 16.);
-                next = start.to(end, t * (1.12 - 0.12 * t));
-                a.grip = ease((t - 0.71) / 0.29);
-            } else {
-                a.lift = 0.;
-                a.grip = 1.;
-                if !a.landed {
-                    if (old - b.p).len() > 37. || !self.world.clear(old, b.p) {
-                        p.leap = Leap::default();
-                        p.vel = O;
-                        p.cooldown = 0.24;
-                        return;
-                    }
-                    a.landed = true;
-                    self.audio.play(Sound::Land);
-                    self.cam.punch(facing, 0.105);
-                    p.inv = p.inv.max(STROKES[2] + 0.184);
-                }
-                p.face = p.face.turn(b.face, STEP * 18.);
-                a.curl = ease(since / 0.04) * (1. - ease((since - 0.04) / 0.092)) * 0.71;
-                next = end + b.face * (a.curl * 4.6);
-                let until = STROKES[a.contact as usize] - since;
-                if until < 0.065 {
-                    a.hand = if a.contact == 1 { -1. } else { 1. };
-                    if until + STEP >= 0.065 {
-                        self.audio
-                            .at(Sound::Slash, b.face.perp() * a.hand * 48., 1.);
-                    }
-                    a.slice = (0.664 + until / 0.193).clamp(0., 1.);
-                }
-                let pull = (a.slice * std::f32::consts::PI).sin();
-                next += b.face * (3.5 * pull) + b.face.perp() * (pull * a.hand * 1.3);
-            }
-            if a.timer >= LOAD - 0.055 && a.timer - STEP < LOAD - 0.055 {
-                self.audio.play(Sound::Leap);
-            }
-            if a.wall.is_some() && a.timer >= begin - 0.035 && a.timer - STEP < begin - 0.035 {
-                self.audio.at(Sound::Leap, O, 0.82);
-            }
-            let resolved = self.world.resolve(next, 14.);
-            // A moving door or an obstructed landing must not teleport the body.
-            if (resolved - old).len() > 9. || !self.world.clear(old, resolved) {
-                p.leap = Leap::default();
-                p.cooldown = 0.14;
-                p.vel = O;
-                return;
-            }
-            p.p = resolved;
-            p.vel = (p.p - old) * (1. / STEP);
-            p.pace *= 0.89;
-            p.hips = p.hips.turn(p.face, STEP * 10.);
-            if since >= STROKES[a.contact as usize] {
-                a.contact += 1;
-                let arc = (b.face - b.face.perp() * a.hand * 0.91).unit();
-                if b.wounds >= 2 {
-                    a.victim = None;
-                    p.vel = facing * 108.;
-                    p.cooldown = 0.17;
-                    p.inv = p.inv.max(0.20);
-                    p.desired = facing;
-                    p.can_bank = a.wall.is_none();
-                    if a.wall.is_some() {
-                        p.bank_rest = 4.8;
-                    }
-                }
-                p.leap = a;
-                self.wound(k, arc);
-                return;
-            }
-            p.leap = a;
-            return;
-        }
-        a.grip = (a.grip - STEP * 6.7).max(0.);
-        if a.grip == 0. {
-            a.wall = None;
-            a.contact = 0;
-            a.landed = false;
-        }
-        p.leap = a;
-        if i.aim.len2() > 0.01 {
-            p.desired = i.aim.unit()
-        } else if i.walk.len2() > 0.01 {
-            p.desired = i.walk.unit()
-        }
-        p.face = p.face.turn(p.desired, STEP * 10.5);
-        if p.cooldown > 0. && chosen.is_none() {
-            return;
-        }
-        let mut victim = None;
-        let mut best = f32::MAX;
-        for (k, b) in self.guards.iter().enumerate() {
-            if b.state == State::Gone {
-                continue;
-            }
-            let q = b.p - p.p;
-            let dist = q.len();
-            let align = p.desired.dot(q.unit());
-            if dist > if self.buffer > 0. { 148. } else { 110. } || (dist > 40. && align < 0.53) {
-                continue;
-            }
-            let weight = dist + 28. * (1. - align);
-            if weight < best && self.world.clear(p.p, b.p) {
-                victim = Some(k);
-                best = weight
-            }
-        }
-        if let Some(k) = chosen.map(|x| x.0).or(victim) {
-            let b = self.guards[k];
-            let q = b.p - p.p;
-            let wall = chosen.map(|c| c.1).or_else(|| {
-                if p.can_bank && p.bank_rest == 0. && q.len() > 49. {
-                    bank_path(&self.world, p.p, &b, None)
-                } else {
-                    None
-                }
-            });
-            let off = wall.map_or(LOAD, |w| w.touch + BRACE);
-            let distance = (b.p - wall.map_or(p.p, |w| w.plant)).len();
-            p.leap = Leap {
-                victim: Some(k),
-                wall,
-                start: p.p,
-                launch: p.vel.clamp(233.),
-                facing: q.unit(),
-                duration: off + 0.25 + 0.00129 * distance,
-                ..Default::default()
-            };
-            p.vel = O;
-            self.buffer = 0.;
-        } else if self.buffer > 0. {
-            // A manual leap in open ground ends with a passing swipe.
-            let facing = p.desired;
-            let mut distance = 0.;
-            for i in 1..=24 {
-                let dest = p.p + facing * (i as f32 * 3.5);
-                if !self.world.clear(p.p, dest)
-                    || (self.world.resolve(dest, 15.) - dest).len() > 0.2
-                {
-                    break;
-                }
-                distance = i as f32 * 3.5;
-            }
-            let hand = if p.leap.hand > 0. { -1. } else { 1. };
-            if distance >= 22. {
-                p.leap = Leap {
-                    hop: true,
-                    start: p.p,
-                    facing,
-                    travel: distance,
-                    duration: 0.31 + 0.00112 * distance,
-                    hand,
-                    ..Default::default()
-                };
-            } else {
-                self.audio.play(Sound::Slash);
-                p.leap.slice = 1.;
-                p.leap.hand = hand;
-                p.cooldown = 0.23;
-                if let (_, Some(id)) = self.world.ray(p.p, p.face, 50.) {
-                    self.ignite(id)
-                }
-            }
-            self.buffer = 0.;
         }
     }
 }

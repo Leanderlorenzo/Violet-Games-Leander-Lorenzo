@@ -50,6 +50,13 @@ pub struct Controls {
     last_clock: f32,
     last_stage: u8,
 }
+pub fn scene_point(g: &Game, screen: V, height: f32) -> V {
+    let c = &g.cam;
+    c.pos
+        + c.shock
+        + c.jolt
+        + display_to_world(screen - view_center(height)).rot(V::dir(-c.tilt)) * (1. / (1. + c.zoom))
+}
 impl Controls {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn touching(&self) -> bool {
@@ -88,11 +95,8 @@ impl Controls {
         if p.pressed {
             // Invert exactly the view that was on screen at touchdown.
             // A tap keeps this world position even as the camera follows.
-            let c = &g.cam;
-            let scene = c.pos
-                + c.shock
-                + c.jolt
-                + display_to_world(p.start - center).rot(V::dir(-c.tilt)) * (1. / (1. + c.zoom));
+            let scene = scene_point(g, p.start, height);
+            let wall = g.player.beast && g.on_wall(scene);
             self.action = if (p.start.y - MAP_Y).abs() < 21.
                 && (p.start.x - center.x).abs() < 38.
                 && !g.active
@@ -102,7 +106,7 @@ impl Controls {
                 && (p.start.x - center.x).abs() < 55.
             {
                 5
-            } else if (scene - g.player.p).len() < 20. {
+            } else if (scene - g.player.p).len() < 20. && !wall {
                 6
             } else {
                 0
@@ -124,8 +128,7 @@ impl Controls {
                     self.point = Some(item.p);
                 }
             }
-            if self.action == 0 && g.player.beast && !p.tracking() && g.wall_attack(scene).is_some()
-            {
+            if self.action == 0 && g.player.beast && !p.tracking() && (wall || g.can_redirect()) {
                 self.point = Some(scene);
             }
             if self.action == 0 && self.point.is_none() && !p.tracking() {
@@ -141,6 +144,7 @@ impl Controls {
                 input.walk = offset.unit() * ((offset.len() - 11.) / 43.).clamp(0., 1.);
             }
         } else {
+            input.choosing_landing = p.id.is_some() && self.point.is_some() && g.player.beast;
             if p.lifted {
                 input.select = self.action;
                 input.point = self.point.take();

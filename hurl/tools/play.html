@@ -13,7 +13,7 @@ canvas{display:block;position:absolute;left:50%;top:50%;touch-action:none;user-s
 </style>
 </head>
 <body>
-<canvas id="screen" width="360" height="800" aria-label="Hurl. Tap or drag to move. Tap your character or press C to change between pistol and creature. Tap a barrel to shoot it. Tap the rounds or press R to reload. Tap the top center dots while idle or press N to load the next maze. In Creature mode tap the bottom center or press Space to jump. Tap the wall beside a nearby guard to rebound."></canvas>
+<canvas id="screen" width="360" height="800" aria-label="Hurl. Tap or drag to move. Tap your character or press C to change between pistol and creature. Tap a barrel to shoot it. Tap the rounds or press R to reload. Tap the top center dots while idle or press N to load the next maze. In Creature mode tap the bottom center or press Space to jump. Tap a wall to spring onto it. Tap a floor spot, a guard or another wall to direct the rebound."></canvas>
 <script>
 'use strict';
 const canvas=document.querySelector('canvas');
@@ -111,7 +111,7 @@ function pointer(e,n){
    if(e.button===2)right=true;
    if(e.button===0){
      steering=!held('KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight');
-     if(!steering)left=hit=true;
+     if(!steering && !core.jump_click(u,t))left=hit=true;
    }
  }
  if(steering){

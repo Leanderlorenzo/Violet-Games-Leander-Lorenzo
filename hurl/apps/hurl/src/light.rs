@@ -44,7 +44,7 @@ impl View {
             }
         }
     }
-    fn lamp(&mut self, world: &World, beam: Beam, player: bool, warning: f32) {
+    fn lamp(&mut self, world: &World, beam: Beam, player: bool, power: f32) {
         let p = self.pos(beam.apex());
         let range = (beam.range + 8.) * self.scale;
         if !self.on(p, range) {
@@ -147,9 +147,9 @@ impl View {
                     * (1. - 0.30 * radius / range);
                 let lux = &mut self.lux[offset + x];
                 if player {
-                    lux.direct += glow;
+                    lux.direct += glow * power;
                 } else {
-                    lux.spill += glow * (0.34 + warning * 0.70);
+                    lux.spill += glow * power;
                 }
             }
         }
@@ -163,9 +163,9 @@ impl View {
                 self.pool(self.pos(g.player.p), 75., 0.036);
             } else {
                 let lamp = g.player.lamp(&g.world);
-                self.lamp(&g.world, lamp, true, 0.);
+                self.lamp(&g.world, lamp, true, 0.70);
                 self.pool(self.pos(g.player.p), 51., 0.034);
-                self.pool(self.pos(lamp.tip), 18., 0.21);
+                self.pool(self.pos(lamp.tip), 18., 0.15);
             }
         }
         for t in &g.traces {
@@ -180,7 +180,12 @@ impl View {
             }
             let lamp = b.lamp(&g.world);
             let focus = b.warning();
-            self.lamp(&g.world, lamp, false, focus);
+            let power = if g.player.beast {
+                0.34 + focus * 0.70
+            } else {
+                0.26 + focus * 0.54
+            };
+            self.lamp(&g.world, lamp, false, power);
             self.pool(self.pos(lamp.tip), 15. + focus * 11., 0.18 + focus * 0.63);
         }
         for shot in &g.incoming {
@@ -221,7 +226,9 @@ impl View {
             // in the pigment only catch enough light to read inside the cone.
             let pigment = (*c & 255) as f32 - 128.;
             let light = l.direct * 0.95 + l.spill;
-            let key = (light.min(0.95) + (light - 0.95).max(0.) * 0.16).min(1.13);
+            // Keep detail in the floor where multiple flashlights cross.
+            let knee = if g.player.beast { 0.95 } else { 0.67 };
+            let key = (light.min(knee) + (light - knee).max(0.) * 0.16).min(knee + 0.18);
             let shade = (1. - key).max(0.);
             let stone = 14. + pigment * (0.29 + key * 1.28) + key * 188.;
             let hot = l.heat;
