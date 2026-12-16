@@ -9,7 +9,7 @@
 - Press either half of the screen to launch. Tap for a small drift, hold to tighten the turn, slide across the middle to change sides and release to accelerate. Keyboard controls are Left and Right or A and D.
 - Hold a drift for about half a second at speed. When **Release to boost** appears, let go. A short surge carries you past a flanker or adds force to a ram. A sharp countersteer cuts the boost short. Give the engine a few seconds between boosts.
 - Drive as far as you can. Distance in metres is your score. The garage shows your personal best. Progress is saved every 25 metres while setting a record and on pause or at the end of a run. Violet Arcade keeps its own record in this browser.
-- Watch the ten metal segments above the chase. The meter shows vehicle health. Heavy impacts cost more than a scrape. Boosting protects the truck during a ram. Finish a boost at speed without taking damage to restore up to 3.5 points.
+- The two rows of white vanes show the same health reading. They empty from the tips toward the skull. Heavy impacts cost more than a scrape. Boosting protects the truck during a ram. Finish a boost at speed without taking damage to restore up to 3.5 points.
 - A horn warns that a heavy truck is about to cut in. If the convoy pins you, steer out quickly. The gauge drains toward a stall in just over two seconds. Getting free restores the temporary loss. A stall or an empty health bar ends the run.
 - The roof rider responds automatically. Pursuit intensity rises with distance. New pursuers enter from behind throughout the run. In Day Run, the storm, night and dawn repeat.
 - Use P to pause, resume or switch vehicles. Switching vehicles starts a fresh run. Leaving the tab pauses play. On the result screen tap either side to retry.
@@ -31,11 +31,11 @@ The chassis and running gear are 3D geometry. `hardware.js` supplies the shared 
 
 `sand.js` and `ink.js` shape the dunes, ramps, wind ripples, headlights and sky. `windtrail.js` places billows in world space so a drift leaves an arc. `game.js` handles a fixed 120 Hz driving simulation, pursuit paths and camera damping. The collision routine in `clash.js` tests oriented hulls, with separate bodies on each side of the trailer hitch.
 
-The chase camera follows the direction of travel, with separate damping for the horizon and a longer view for trailers. Hard turns and boosts open gaps. The lead truck overtakes before committing to a physical turn, so a well-timed drift can leave it blocking the empty sand.
+The forward-facing camera pulls back as the convoy approaches from behind and to the sides. Each live vehicle counts once, including articulated trucks. A damped spring eases the camera back in after a pass. The game calculates this movement at 120 Hz, independently of the screen refresh rate. Hard turns and boosts open gaps. The lead truck overtakes before committing to a physical turn, so a well-timed drift can leave it blocking the empty sand.
 
 The collision solver locates the shared edge of two hulls, resolves normal and tangential impulses and applies torque about the contact. `scrap.js` buckles each vehicle's own metal, detaches indexed mesh sections and simulates bouncing wheels. A damaged wheel reduces grip. A rolling shell follows the ground under its changing support area. Wrecks can push the pack and start secondary crashes. An individual wreck can hit each vehicle only once.
 
-`gauge.js` builds the health meter as one mesh with a toothed collar, a riveted frame and ten recessed lamps. The renderer draws it in the same ink pass as the vehicles.
+`gauge.js` builds the health meter as one mesh with a faceted white skull and two banks of eight slanted white vanes. The renderer draws it in the same ink pass as the vehicles.
 
 ## Sound and music
 
@@ -78,12 +78,13 @@ node sound-check.cjs
 npm run chase
 npm run runs
 npm run endless
+npm run camera
 npm run stills
 ```
 
 Run `npm run mix` to render only the synchronized game audio as `take.f32` and its event counts as `mix-events.json`. The input and playback clock are identical to the preview recording.
 
-The endless test runs beyond the former finish, checks that the pursuit continues and verifies damage, restart and record persistence. The touch test measures frame intervals for up to one minute in Chrome. The transport test checks stereo decoding, pause, resume and a fresh start in both Chrome and WebKit. The chase test compares three steering patterns across seven vehicles. `npm run runs` simulates the recorded War Rig route and an alternating drift route for every vehicle. It checks where reinforcements enter, continuity of their motion, overtakes and continued play beyond the old finish. The stills test replays a fixed input sequence. Run `npm run garage` to render and drive each vehicle. Run `node review.cjs sample wk 0 3 12 28 48` after `npm run fixture` to inspect WebKit frames. The debug build has its own filename, `crossfire-test.html`. Only the release HTML belongs on a website.
+The camera test measures framing during turns, checks the zoom rate and compares sparse and crowded stretches with three vehicle sizes. The endless test runs beyond the former finish, checks that the pursuit continues and verifies damage, restart and record persistence. The touch test measures frame intervals for up to one minute in Chrome. The transport test checks stereo decoding, pause, resume and a fresh start in both Chrome and WebKit. The chase test compares three steering patterns across seven vehicles. `npm run runs` simulates the recorded War Rig route and an alternating drift route for every vehicle. It checks where reinforcements enter, continuity of their motion, overtakes and the escape goal. The stills test replays a fixed input sequence. Run `npm run garage` to render and drive each vehicle. Run `node review.cjs sample wk 0 3 12 28 48` after `npm run fixture` to inspect WebKit frames. The debug build has its own filename, `crossfire-test.html`. Only the release HTML belongs on a website.
 
 To record the 56-second preview, install FFmpeg and run the following commands. The movie script replays the steering inputs from `controls.cjs`, saves a still and renders a separate stereo audio track.
 

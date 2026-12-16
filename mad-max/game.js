@@ -72,6 +72,10 @@ let mode = 'load',
   recordAtLaunch = 0,
   savedBest = 0
 let hazard, breakAt, gap, sideStep, charge, boost, cooldown, swing, horizon, elevation, driveKick
+// Measured in simulation time so a long frame or a pause cannot snap the lens.
+let zoom = 0,
+  zoomRate = 0,
+  coverage = 0
 const heavyPack = ['mack', 'blitz', 'digger', 'rhino', 'doof', 'carrier']
 let input = null,
   key = 0,
@@ -229,6 +233,7 @@ function reset() {
   distance = time = steer = drive = camA = serial = stopped = age = hit = next = 0
   hazard = null
   charge = boost = cooldown = swing = driveKick = 0
+  zoom = zoomRate = coverage = 0
   horizon = 0
   elevation = hero.y
   breakAt = 121
@@ -238,6 +243,7 @@ function reset() {
   integrity = 1
   impactUntil = impactPeak = 0
   lastDamage = lastRepair = -10
+  refit = true
   dial.reset()
   speed = 14.5
   deploy = 2.19
@@ -304,6 +310,7 @@ function begin() {
   $('intro').className = ''
   $('hud').className = 'on'
   recordAtLaunch = best
+  framePack(0)
   display()
   wake()
 }
@@ -778,6 +785,7 @@ function step(dt) {
     join(pool[next++ % pool.length])
     deploy = 0.72 + rand() * 0.49
   }
+  framePack(dt)
   if (!health()) finish()
   else if (distance >= savedBest + 25) saveBest()
 }
@@ -805,6 +813,85 @@ function storm(t) {
   t %= 104
   return night ? 0 : ramp(14.7, 23.3, t) * (1 - ramp(28.4, 35.64, t))
 }
+// Look a fraction of a second ahead, giving a closing flanker room before it
+// reaches the player. Count a tractor and its trailer as a single vehicle.
+function framePack(dt) {
+  const sn = sin(camA),
+    cs = cos(camA)
+  const hitch = hero.rear ? hero.trailer.hitch + hero.trailer.L : 0
+  let crowd = 0,
+    flank = 0
+  for (const c of police) {
+    if (c.dead) continue
+    const x = c.x - hero.x,
+      z = c.z - hero.z
+    const side = abs(x * cs + z * sn)
+    const behind = z * cs - x * sn
+    const closing = clamp((hero.dz - c.dz) * cs - (hero.dx - c.dx) * sn, 0, 16)
+    const tail = behind > 0 ? max(0, behind - hitch - closing * 0.55) : -behind
+    const near = (1 - ramp(12, 32, hypot(side, tail))) * (c.left ? 0.52 : 1)
+    crowd += near
+    flank = max(flank, near * ramp(4, 12, side + 0.24 * tail))
+  }
+  const need = clamp(0.84 * ramp(0.5, hero.rear ? 5 : 4.6, crowd) + 0.26 * flank)
+  if (!dt) {
+    zoom = coverage = need
+    zoomRate = 0
+    return
+  }
+  // Let the shot breathe across passing cars, short gaps and rolling wrecks.
+  coverage = max(need, coverage - dt * 0.42)
+  const rate = coverage > zoom ? 4.45 : 2.92
+  const delta = zoom - coverage,
+    impulse = zoomRate + rate * delta,
+    drag = exp(-rate * dt)
+  zoom = clamp(coverage + (delta + impulse * dt) * drag)
+  zoomRate = (zoomRate - impulse * rate * dt) * drag
+}
+// Measure the chosen model only on selection or relayout. Leave the framing
+// fixed as the rig idles, including flags and the tall pole rider.
+let refit = true
+const heading = document.querySelector('#intro h1')
+const roomChanged = () => {
+  refit = true
+}
+new ResizeObserver(roomChanged).observe(heading)
+window.addEventListener('resize', roomChanged)
+function fitShowroom() {
+  const box = canvas.getBoundingClientRect()
+  if (!box.width || !box.height) return
+  const limit = clamp((heading.getBoundingClientRect().top - box.top) / box.height - 0.035, 0.4, 0.64)
+  camera.clearViewOffset()
+  camera.updateMatrixWorld()
+  hero.root.updateMatrixWorld(true)
+  const viewProjection = new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+  const v = new T.Vector3(),
+    clip = new T.Matrix4()
+  let left = Infinity,
+    right = -Infinity,
+    low = Infinity,
+    high = -Infinity
+  hero.root.traverseVisible((part) => {
+    const points = part.geometry?.attributes.position
+    if (!points) return
+    clip.multiplyMatrices(viewProjection, part.matrixWorld)
+    for (let i = 0; i < points.count; i++) {
+      v.fromBufferAttribute(points, i).applyMatrix4(clip)
+      const x = 0.5 + 0.5 * v.x,
+        y = 0.5 - 0.5 * v.y
+      left = min(left, x)
+      right = max(right, x)
+      low = min(low, y)
+      high = max(high, y)
+    }
+  })
+  const scale = min(1, 0.93 / (right - left), (limit - 0.095) / (high - low))
+  const x = clamp(0.5 - 0.5 / scale, right - 0.965 / scale, left - 0.035 / scale)
+  const y = clamp(0.5 - 0.5 / scale, high - limit / scale, low - 0.095 / scale)
+  const w = camera.aspect
+  camera.setViewOffset(w, 1, x * w, y, w / scale, 1 / scale)
+  refit = false
+}
 function view(dt) {
   const h = hero,
     intro = mode === 'intro'
@@ -812,7 +899,8 @@ function view(dt) {
     heavy = clamp((h.L - 2.2) / 2.16)
   const rear = h.rear ? 1 : 0
   const aspect = clamp(0.53 / camera.aspect, 0.96, 1.44)
-  const focal = intro ? 47 : 59.8 + 2.8 * driveKick + 2.25 * (1 - ramp(0, 0.84, time))
+  const reach = zoom * (1 - 0.55 * ramp(0.64, 1.6, camera.aspect))
+  const focal = intro ? 47 : 59.8 + 6.2 * reach + 1.85 * driveKick + 2.25 * (1 - ramp(0, 0.84, time))
   if (camera.fov !== focal) {
     camera.fov = focal
     camera.updateProjectionMatrix()
@@ -826,14 +914,19 @@ function view(dt) {
     camera.position.set(-sin(az) * len, alt + base, cz + cos(az) * len)
     camera.lookAt(0, base + alt - Math.tan(atan2(alt - h.height * 0.419, len) + 0.062) * len, cz)
   } else {
+    if (camera.view?.enabled) camera.clearViewOffset()
     const sn = sin(camA),
       cs = cos(camA)
     const rig = h.rear ? h.trailer.hitch + h.trailer.L * 2 : 0
     const spread = 1 + 0.37 * (aspect - 1)
     const tall = h.id === 'doof'
-    const len = (h.bike ? 10.55 : rear ? 14.56 + rig : tall ? 20.14 : 13.68 + heavy * 3.65) * spread
-    const alt = (h.bike ? 5.82 : rear ? 12.78 : tall ? 12.91 : 7.53 + heavy * 2.53) * spread
-    const pitch = (rear ? 0.337 : tall ? 0.394 : 0.349) - 0.137 * horizon
+    const follow = h.bike ? 10.55 : rear ? 14.56 + rig : tall ? 20.14 : 13.68 + heavy * 3.65
+    const len = (follow + reach * (h.bike ? 10.82 : rear ? 12.74 : 13.45)) * spread
+    const lift = h.bike ? 5.82 : rear ? 12.78 : tall ? 12.91 : 7.53 + heavy * 2.53
+    const alt = (lift + reach * (h.bike ? 3.78 : rear ? 4.46 : tall ? 3.91 : 5.26)) * spread
+    const pitch =
+      mix(rear ? 0.337 : tall ? 0.394 : 0.349, atan2(alt - h.height * 0.43, len) - 0.019, reach) -
+      0.137 * horizon
     const side = h.rear ? clamp(sin(camA - h.tow) * rig * 0.32, -2.18, 2.18) : 0
     const cx = h.x + side * cs,
       cz = h.z + side * sn,
@@ -866,6 +959,7 @@ function view(dt) {
       if (c.rear) wheels.push(c.rear)
     }
   }
+  if (intro && refit) fitShowroom()
   uni.vehicles.value = i
   desert(h, wheels, !intro)
   dust(h, wheels.slice(1), dt, abs(steer), !intro)
@@ -943,6 +1037,7 @@ if (DEBUG) {
         charge,
         drive,
         camA,
+        zoom,
         health: health(),
         integrity,
         stopped,

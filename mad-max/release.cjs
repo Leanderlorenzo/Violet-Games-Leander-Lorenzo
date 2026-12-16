@@ -53,23 +53,24 @@ const assert = require('node:assert/strict')
         assert.equal(graphic, 'none', id)
       }
       console.log(engine.name(), lettering.length, 'white labels and transparent containers verified')
-      // A 50px em restores the source pixel grid for the two specimen words.
-      const specimen = await p.evaluate(() => {
-        const title = document.querySelector('h1')
-        const saved = title.style.cssText
-        title.style.fontSize = '50px'
-        const r = title.getBoundingClientRect()
-        const family = [...document.querySelectorAll('h1,h2,p,#status,#street,#score')].map(
-          (el) => getComputedStyle(el).fontFamily,
-        )
-        const bounds = { x: r.x, y: r.y, width: r.width, height: r.height }
-        title.style.cssText = saved
-        return { family, bounds }
+      const title = await p.locator('h1').evaluate((el) => {
+        const range = new Range()
+        range.selectNodeContents(el.lastChild)
+        const top = el.querySelector('span').getBoundingClientRect()
+        const lower = range.getBoundingClientRect()
+        return {
+          words: el.innerText.trim().split(/\s+/),
+          font: getComputedStyle(el).fontFamily,
+          offset: lower.top - top.top,
+          centres: (top.left + top.right - lower.left - lower.right) / 2,
+          ratio: top.width / lower.width,
+          gap: document.querySelector('#select').getBoundingClientRect().top - lower.bottom,
+        }
       })
-      assert.equal(await p.locator('h1').innerText(), 'MAD MAX')
-      assert(specimen.family.every((f) => f.includes('Mulholland')))
-      console.log(engine.name(), 'title width on the specimen grid', specimen.bounds.width)
-      assert(Math.abs(specimen.bounds.width - 247.8) < 2.1)
+      assert.deepEqual(title.words, ['MAD', 'MAX'])
+      assert(title.font.includes('Mulholland'))
+      assert(title.offset > 30 && Math.abs(title.centres) < 1.5)
+      assert(Math.abs(title.ratio - 1) < 0.055 && title.gap > -4)
       const box = await p.locator('canvas').boundingBox()
       assert(Math.abs(box.width / box.height - 9 / 16) < 0.003)
       assert(Math.abs(box.x + box.width / 2 - 630) < 1)

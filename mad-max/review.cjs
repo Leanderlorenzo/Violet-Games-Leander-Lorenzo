@@ -22,7 +22,6 @@ const { chromium, webkit } = require('playwright')
     await p.waitForFunction(() => !!window.md, null, { timeout: 9500 })
     await p.evaluate(async (route) => {
       window.manual = true
-      md.setRun(0)
       md.reset()
       await document.fonts.ready
       const sequence = new Map()

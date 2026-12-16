@@ -101,11 +101,17 @@
         padding: 0.163em 0.516em 0.085em;
       }
       h1 {
-        font-size: min(19cqw, 11.5cqh);
+        font-size: min(28cqw, 13.8cqh);
+        padding: 0 0 0.13em;
+        line-height: 0.91;
+        letter-spacing: -0.006em;
         text-shadow:
           0 0.024em 0.065em #03050bc7,
           0 0 0.21em #02030a79;
-        word-spacing: 0.208em;
+      }
+      h1 span {
+        display: block;
+        transform: scaleX(1.022);
       }
       h2 {
         letter-spacing: 0.004em;
@@ -224,6 +230,11 @@
     button:active {transform:scale(.91)}
     #intro.on button,#end.on button {pointer-events:auto}
     #intro {padding-bottom:max(5.6cqh,calc(env(safe-area-inset-bottom) + 14px))}
+    @container (min-aspect-ratio: 1/1) {
+      #intro {padding-bottom:max(3.4cqh,env(safe-area-inset-bottom))}
+      h1 {font-size: min(24cqw,12.4cqh)}
+      #select button {min-height:39px}
+    }
     #select {display:flex;align-items:center;font-size:min(6.35cqw,4.1cqh);letter-spacing:.04em;line-height:1}
     #select button {font:700 min(9.8cqw,6cqh)/1 Arial;padding:0 .29em .14em}
     #vehicle {text-align:center;min-width:42cqw}
@@ -232,7 +243,7 @@
     #best {position:absolute;top:max(2.5cqh,env(safe-area-inset-top));right:3cqw;display:grid;align-items:center;margin:0;min-height:44px;padding:8px;font-size:min(4.54cqw,2.8cqh);letter-spacing:.055em}
     #record {font-size:clamp(16px,min(7cqw,4.4cqh),38px);letter-spacing:.05em}
     #end #result {font-size:min(11cqw,8.8cqh);padding-inline:0}
-    #health {position:absolute;pointer-events:none;top:max(4.9cqh,calc(env(safe-area-inset-top) + 7px));width:min(54cqw,61cqh,332px);aspect-ratio:224/40;left:50%;transform:translateX(-50%)}
+    #health {position:absolute;pointer-events:none;top:max(4.9cqh,calc(env(safe-area-inset-top) + 7px));width:min(53cqw,61cqh,332px);aspect-ratio:224/34;left:50%;transform:translateX(-50%)}
     #help {margin-top:1.1cqh;letter-spacing:.061em}
     #intro:not(.on) button,#end:not(.on) button {visibility:hidden}
     </style>
@@ -243,7 +254,7 @@
       tabindex="0"
     ></canvas>
     <section id="intro" class="on">
-      <h1 aria-label="MAD MAX">MAD MAX</h1>
+      <h1 aria-label="MAD MAX"><span>MAD</span>MAX</h1>
       <div id="select"><button type="button" id="prev" aria-label="Previous vehicle">&#8249;</button><span aria-live="polite" id="vehicle"></span><button type="button" id="next" aria-label="Next vehicle">&#8250;</button></div>
       <button type="button" id="sky" aria-label="Change start time"></button>
       <p id="best"></p>
