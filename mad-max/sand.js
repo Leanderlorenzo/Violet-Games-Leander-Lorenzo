@@ -1,6 +1,8 @@
 import { T, Build, mesh, scene, mat, TAU, sin, cos, atan2, abs, hypot, clamp } from './core.js'
 export const level = (x, z) =>
-  0.52 * sin(0.106 * x + 0.087 * z) + 0.39 * cos(0.146 * z - 0.049 * x) + 0.18 * sin(0.209 * x - 0.135 * z)
+  0.52 * sin(0.106 * x + 0.087 * z) +
+  0.39 * cos(0.146 * z - 0.049 * x) +
+  0.18 * sin(0.209 * x - 0.135 * z)
 let focusX = 0,
   focusZ = 0
 export function focus(h) {
@@ -24,14 +26,14 @@ function roadless(x, z) {
         2.7 * cos(x * 0.066 + z * 0.015))
   )
 }
-export function surface(c) {
+export function surface(c, height = roadless) {
   const x = c.x,
     z = c.z,
     dx = sin(c.a),
     dz = -cos(c.a)
-  c.y = roadless(x, z)
-  c.slope = (roadless(x + dx * c.L, z + dz * c.L) - roadless(x - dx * c.L, z - dz * c.L)) / (2 * c.L)
-  c.cross = (roadless(x - dz * c.W, z + dx * c.W) - roadless(x + dz * c.W, z - dx * c.W)) / (2 * c.W)
+  c.y = height(x, z)
+  c.slope = (height(x + dx * c.L, z + dz * c.L) - height(x - dx * c.L, z - dz * c.L)) / (2 * c.L)
+  c.cross = (height(x - dz * c.W, z + dx * c.W) - height(x + dz * c.W, z - dx * c.W)) / (2 * c.W)
 }
 export function sand() {
   const sphere = new T.SphereGeometry(540, 32, 20),
@@ -67,7 +69,14 @@ export function sand() {
     [0.33, 0.009, 0.411, 0.036],
     [0.411, 0.036, 0.5, 0.015],
   ])
-    cut.q([x, y, -0.52], [x, y, 0.52], [x1, y1, 0.52], [x1, y1, -0.52], x === -0.33 ? 0x8b6143 : 0xf9c483, 76)
+    cut.q(
+      [x, y, -0.52],
+      [x, y, 0.52],
+      [x1, y1, 0.52],
+      [x1, y1, -0.52],
+      x === -0.33 ? 0x8b6143 : 0xf9c483,
+      76,
+    )
   for (let i = 0; i < 5; i++) cut.box(0, 0.013, -0.404 + 0.201 * i, 0.754, 0.005, 0.032, 0xcd8f4e, 76)
   const grooves = new T.InstancedMesh(cut.geo(), mat, 820),
     p = new T.Object3D()

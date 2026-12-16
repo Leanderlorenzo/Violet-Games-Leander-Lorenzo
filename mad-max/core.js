@@ -30,6 +30,8 @@ noise.magFilter = noise.minFilter = T.LinearFilter
 noise.needsUpdate = true
 export const uni = {
   centre: { value: new T.Vector3() },
+  parade: { value: 0 },
+  gust: { value: 0 },
   gale: { value: 0 },
   sun: { value: new T.Vector3() },
   ochre: { value: 0 },
@@ -269,8 +271,11 @@ export function setup(canvas) {
     let w = max(1, canvas.clientWidth),
       h = max(1, canvas.clientHeight)
     const scale =
-      min(devicePixelRatio, (mobile ? 1152 : 1560) / max(w, h), sqrt((mobile ? 615000 : 1460000) / (w * h))) *
-      quality
+      min(
+        devicePixelRatio,
+        (mobile ? 1152 : 1560) / max(w, h),
+        sqrt((mobile ? 615000 : 1460000) / (w * h)),
+      ) * quality
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     w = max(1, round(w * scale))

@@ -1,3 +1,5 @@
+import { crown } from './finale.js'
+import { bloomPaint, bloomVertex } from './pigment.js'
 import { T, camera, scene, uni, TAU, clamp, sin, cos, rng, exp, max, min, hypot } from './core.js'
 import { burst, smoke } from './effects.js'
 import { level } from './sand.js'
@@ -11,55 +13,11 @@ const roll = (x) => 1 - Math.pow(1 - clamp(x), 3)
 // silhouette boils on held drawings while the plume travels continuously.
 function clouds() {
   const material = new T.ShaderMaterial({
-    vertexShader: `
- varying vec3 unitP,world,ink;
- void main(){
-   vec3 p=position;
-   float f=instanceColor.g;
-   float ripple=sin(4.4*p.x+f)*sin(5.6*p.z-1.4*f)+sin(6.6*p.y+f)*.69;
-   vec3 q=p*(1.+.141*ripple+.049*sin(8.*p.x-9.*p.z+f));
-   unitP=p;ink=instanceColor;
-   world=(instanceMatrix*vec4(q,1.)).xyz;
-   gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
- }`,
-    fragmentShader: `
- varying vec3 unitP,world,ink;
- void main(){
-   vec3 p=normalize(unitP);
-   float f=ink.g;
-   vec3 n=normalize(cross(dFdx(world),dFdy(world)));
-   float cap=dot(n,vec3(-.42,.61,.091));
-   float rim=1.-abs(dot(n,normalize(cameraPosition-world)));
-   float coil=sin(5.*p.x+4.*p.y+f)*cos(4.2*p.z-2.7*p.y-f);
-   float dry=sin(13.*p.x+6.2*p.y+f)*sin(7.*p.z-10.*p.y+f);
-   if(ink.b>1.5){
-     float up=p.y+.24*coil+.13*cap;
-     vec3 dust=mix(vec3(.56,.243,.112),vec3(.91,.508,.202),smoothstep(-.5,-.36,up));
-     dust=mix(dust,vec3(1.,.799,.47),smoothstep(.0,.15,up));
-     dust+=vec3(.165,.121,.135)*smoothstep(.61,.71,up);
-     dust=mix(dust,vec3(.031,.096,.192)+.097*up,ink.r);
-     gl_FragColor=vec4(dust,.723);
-     return;
-   }
-   float t=ink.r+.214*coil+.064*dry-.217*rim+.109*cap-.196*p.y;
-   float edge=.51*p.y+.28*cap+.27*coil+.104*dry;
-   vec3 ash=mix(vec3(.064,.041,.066),vec3(.174,.123,.135),smoothstep(-.24,-.202,edge));
-   ash=mix(ash,vec3(.306,.227,.214),smoothstep(.16,.224,edge));
-   ash=mix(ash,vec3(.461,.34,.266),smoothstep(.46,.526,edge));
-   ash+=vec3(.74,.207,.043)*max(.0,ink.b)*max(.0,.47-p.y);
-   ash+=vec3(.108,.082,.064)*smoothstep(.38,.52,edge)*smoothstep(.41,.65,dry+coil);
-   vec3 c=mix(ash,vec3(.559,.077,.026),smoothstep(.008,.062,t));
-   c=mix(c,vec3(.957,.152,.011),smoothstep(.124,.166,t));
-   c=mix(c,vec3(1.,.391,.027),smoothstep(.296,.337,t));
-   c=mix(c,vec3(1.,.669,.039),smoothstep(.505,.561,t));
-   c=mix(c,vec3(1.,.898,.301),smoothstep(.712,.758,t));
-   c=mix(c,vec3(1.,.99,.798),smoothstep(.895,.955,t));
-   // A thin oxblood seam splits the hot folds from the soot.
-   c*=1.-.38*(1.-smoothstep(.0,.051,abs(t-.097)));
-   gl_FragColor=vec4(c,mix(.726,.889,smoothstep(.08,.39,t)));
- }`,
+    uniforms: uni,
+    vertexShader: bloomVertex,
+    fragmentShader: bloomPaint,
   })
-  const m = new T.InstancedMesh(new T.IcosahedronGeometry(1, 2), material, limit * 104)
+  const m = new T.InstancedMesh(new T.IcosahedronGeometry(1, 3), material, limit * 152 + 348)
   m.name = 'Blast plumes'
   m.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const dummy = new T.Object3D(),
@@ -72,6 +30,7 @@ function clouds() {
   let index = 0
   return {
     puff(x, y, z, r, stretch, tilt, spin, temperature, seed, light) {
+      if (index >= m.instanceMatrix.count || r < 0.008) return
       dummy.position.set(x, y, z)
       dummy.scale.set(r, r * stretch, r * 0.932)
       dummy.rotation.set(tilt, spin, tilt * 0.73)
@@ -106,7 +65,7 @@ function streaks() {
   g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
   g.setIndex(ids)
   const make = (name) => {
-    const buf = new T.InstancedBufferAttribute(new Float32Array(limit * 36 * 4), 4)
+    const buf = new T.InstancedBufferAttribute(new Float32Array((limit * 36 + 74) * 4), 4)
     buf.setUsage(T.DynamicDrawUsage)
     g.setAttribute(name, buf)
     return buf
@@ -151,6 +110,7 @@ function streaks() {
   let index = 0
   return {
     arc(p, q, t) {
+      if (index >= anchor.count) return
       if (t < 0 || t >= q.life) return
       const u = t / q.life
       anchor.setXYZW(index, p.x0, p.y, p.z0, t)
@@ -208,6 +168,7 @@ export function pyro(h) {
       const shell = j > 8,
         r = core ? 0 : (shell ? 1.04 : 0.56) + random() * 0.658
       lobes.push({
+        steam: shell && j % 3 !== 0,
         x: r * cos(a),
         z: r * sin(a),
         radius: core ? 0.85 : (shell ? 0.265 : 0.465) + random() * 0.41,
@@ -215,7 +176,8 @@ export function pyro(h) {
         phase: random() * 6.28,
         late,
         delay: (late ? after : 0) + (core ? 0 : random() * 0.084),
-        life: (0.688 + 0.262 * random() + heavy * 0.436) * (force < 0.65 ? 0.58 : 1),
+        life:
+          (0.734 + 0.276 * random() + heavy * 0.483 + (shell ? 0.125 : 0)) * (force < 0.65 ? 0.58 : 1),
         offset: core ? 0.22 : random() * 0.458 - (shell ? 0.37 : 0.161),
       })
     }
@@ -286,7 +248,7 @@ export function pyro(h) {
       p.z += p.vz * dt
       p.vx *= exp(-3.24 * dt)
       p.vz *= exp(-3.24 * dt)
-      if (p.age > (p.heavy ? 1.76 : 1.12)) plumes.splice(i, 1)
+      if (p.age > (p.heavy ? 1.98 : 1.24)) plumes.splice(i, 1)
     }
   }
   // A gust carries the cap to the outside of the wreck. Let the near-side
@@ -294,7 +256,7 @@ export function pyro(h) {
   const line = new T.Vector3(),
     anchor = new T.Vector3(),
     away = new T.Vector3()
-  function draw() {
+  function draw(ending = -1) {
     if (plumes.length) {
       anchor.set(h.x, h.y + h.height * 0.49, h.z)
       line.subVectors(camera.position, anchor).normalize()
@@ -316,9 +278,14 @@ export function pyro(h) {
         const u = t / q.life
         const swell = roll(t / (0.245 + 0.142 * heavy))
         const s = size * (q.late ? 0.68 + 0.18 * heavy : 1)
-        let r = s * q.radius * (0.18 + swell * 1.06 + 0.139 * u) * (1 - smooth((u - 0.445) / 0.555))
+        let r =
+          s *
+          q.radius *
+          (q.steam ? 0.81 : 1) *
+          (0.18 + swell * 1.06 + 0.139 * u) *
+          (1 - smooth((u - 0.445) / 0.555))
         const rise = s * (swell * (0.29 + 0.646 * q.height) + u * (0.23 + q.height) + u * u * 1.676)
-        const travel = s * (swell + 0.164 * u)
+        const travel = s * (swell + (q.steam ? 0.62 : 0.18) * u)
         const sweep = s * (0.18 + 0.62 * heavy) * smooth((age - 0.04) / 0.88)
         const x = p.x + q.x * travel + (q.late ? p.offsetX : 0) + sweep * p.sideX + 0.389 * t * t
         const z = p.z + q.z * travel + (q.late ? p.offsetZ : 0) + sweep * p.sideZ
@@ -329,7 +296,12 @@ export function pyro(h) {
         r *= 1 - 0.934 * clear
         if (r < 0.03) continue
         const phase = q.phase + 0.29 * Math.floor(t * 15)
-        const temp = 1.14 + q.offset - 2.008 * u - 0.089 * q.height + 0.093 * sin(phase * 2.3)
+        const temp =
+          (q.steam ? 0.69 : 1.175) +
+          q.offset -
+          (q.steam ? 3.17 : 1.958) * u -
+          0.089 * q.height +
+          0.093 * sin(phase * 2.3)
         fire.puff(
           x,
           p.y + rise,
@@ -340,8 +312,26 @@ export function pyro(h) {
           q.phase + t * 1.32,
           temp,
           phase,
-          clamp(1.18 - u * 1.46),
+          q.steam ? -0.74 - 0.24 * sin(q.phase) : clamp(1.18 - u * 1.46),
         )
+        if (q.steam) {
+          for (let j = 0; j < 2; j++) {
+            const a = q.phase + 2.8 * j + t * 2.1
+            const puff = r * (0.42 + 0.117 * sin(q.phase + j))
+            fire.puff(
+              x + r * 0.85 * sin(a),
+              p.y + rise + r * (0.46 + 0.38 * j),
+              z + r * 0.83 * cos(a),
+              puff,
+              1.06,
+              0.32 * cos(a),
+              a,
+              temp - 0.17,
+              phase + 2 * j,
+              -0.96,
+            )
+          }
+        }
         if (heavy && q.radius > 0.67 && !q.late) {
           fire.puff(
             x + r * 0.71 * sin(q.phase),
@@ -383,6 +373,7 @@ export function pyro(h) {
       }
       for (const ray of p.rays) trail.arc(p, ray, p.age - ray.delay)
     }
+    if (ending >= 0) crown(fire, trail, h, ending)
     fire.flush()
     trail.flush()
   }

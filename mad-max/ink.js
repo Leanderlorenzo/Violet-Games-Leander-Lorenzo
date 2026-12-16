@@ -3,7 +3,7 @@
 export const vertex = `
 attribute vec3 tint;
 uniform vec3 centre;
-uniform float ochre;
+uniform float ochre,parade;
 varying float windward;
 attribute float kind;
 varying vec3 pos,base,obj;
@@ -15,13 +15,14 @@ float dune(vec2 q){
  float u=.046*q.y+.013*q.x+1.24*sin(.033*q.x-.007*q.y);
  float v=.024*q.x-.036*q.y+.78*sin(.043*q.y);
  float dunes=smoothstep(22.,114.,r)*(6.4+8.37*(sin(u)+.28*sin(2.*u+.7))+6.17*(sin(v)-.31*abs(sin(v+.45)))+2.7*cos(q.x*.066+q.y*.015))+smoothstep(112.,362.,r)*(13.+11.*cos(.021*q.x+.019*q.y));
- if(ochre<=0.)return dunes;
+ float mask=mix(1.,smoothstep(53.,83.,r),parade);
+ if(ochre<=0.)return dunes*mask;
  // Tighter folded slip faces beyond the lineup. Tyres and chassis remain
  // seated on the same ground, and the extra ridges end behind the vehicles.
  float curl=.164*q.y+.069*q.x+.94*sin(.092*q.x-.072*q.y);
  float fold=sin(curl)+.38*sin(.18*q.x-.061*q.y);
  float waves=ochre*smoothstep(23.,58.,r)*(2.7-3.05*abs(fold)+.82*cos(curl*1.82+.39));
- return waves+(1.-.46*ochre)*dunes;
+ return (waves+(1.-.66*ochre)*dunes)*mask;
 }
 uniform float time;
 void main(){
@@ -73,7 +74,7 @@ uniform highp sampler2DShadow depth;
 uniform mat4 lightVP;
 uniform vec3 centre,sun;
 varying float sandKey;
-uniform float time,brake,evening,twilight,gale,ochre;
+uniform float time,brake,evening,twilight,gale,ochre,parade,gust;
 varying float windward;
 uniform vec4 flare,strike,blast,reply,stageFire,afterglow;
 uniform vec3 twinJet;
@@ -147,17 +148,12 @@ vec3 sky(vec3 dir){
  c+=vec3(.88,.786,.55)*flare*evening;
 
  if(ochre>.0){
-    // Red scattering is strongest low on the horizon, without a white disc.
-    vec3 dusk=mix(vec3(.629,.176,.016),vec3(.288,.027,.003),smoothstep(.035,.403,u));
-    float amber=exp(-3.15*d);
-    dusk+=vec3(.089,.05,.006)*amber;
-    dusk+=vec3(.038,.022,.006)*wash+vec3(.028,.015,.004)*squall;
-    dusk+=vec3(.143,.086,.013)*exp(-d*22.);
-    dusk+=vec3(.089,.056,.018)*(1.-smoothstep(.033,.046,d));
-    vec3 sunrise=mix(vec3(1.,.592,.219),vec3(.926,.272,.113),smoothstep(.01,.30,u));
-    c=mix(mix(c,sunrise,smoothstep(.0,.53,ochre)),dusk,smoothstep(.51,1.,ochre));
+    vec3 bone=mix(vec3(.933,.877,.788),vec3(.94,.933,.914),smoothstep(.0,.23,u));
+    bone+=.027*wash+.018*squall+vec3(.082,.078,.073)*exp(-d*3.77);
+    c=mix(c,bone,ochre);
  }
  if(gale>.001)c=storm(dir,c);
+ if(gust>.01)c=mix(c,mix(vec3(.941,.818,.649),vec3(.096,.259,.396),twilight),gust*(1.-smoothstep(.04,.31,u+.08*wash))*.63);
  // Fine floating points and occasional white-edged motes in the distance.
  vec2 a=vec2(atan(dir.x,dir.z),dir.y)*32.+vec2(1.,-.151)*gale*sin(time*.23)*3.;
  vec2 rnd=hash(floor(a));
@@ -188,15 +184,17 @@ void main(){
  float shade=occlusion(pos+n*.036);
  float h=length(centre.xz-pos.xz);
  float faraway=smoothstep(28.,125.,d);
- float grain=inkNoise(pos*1.7)*.5+inkNoise(pos*.43)*.53;
- float gentle=inkNoise(pos*.063)*.84+inkNoise(pos*.16)*.33;
+ vec3 sandPos=pos;
+ if(k==63)sandPos.z-=parade*time*18.2;
+ float grain=inkNoise(sandPos*1.7)*.5+inkNoise(sandPos*.43)*.53;
+ float gentle=inkNoise(sandPos*.063)*.84+inkNoise(sandPos*.16)*.33;
  vec3 c=base;
  float tag=.54;
  vec3 sunSand=day(vec3(.957,.647,.297),vec3(.978,.579,.288),vec3(.058,.171,.301));
  vec3 coldSand=day(vec3(.639,.342,.237),vec3(.582,.281,.239),vec3(.008,.037,.083));
  if(k==63||k==76){
     tag=.11;
-    vec2 p=pos.xz;
+    vec2 p=sandPos.xz;
     float stain=gentle*.097+grain*.029;
     // Wind-carved alternating streaks give the open slipface a speed cue.
     float drift=inkNoise(vec3(p.x*.071,.32*p.y+.134*p.x,1.62*gentle));
@@ -220,16 +218,14 @@ void main(){
     }
     c=mix(coldSand,warm,smoothstep(.2,.67,shade))+stain;
     if(ochre>.001){
-       float light=.146+windward;
-       float bank=smoothstep(-.053,.35,light+.043*gentle);
-       float edge=smoothstep(.405,.83,light);
-       vec3 red=mix(vec3(.242,.026,.019),vec3(.649,.174,.043),bank);
-       red+=edge*vec3(.129,.071,.011);
-       red+=stain*vec3(.83,.45,.16);
-       red=mix(red,vec3(.224,.024,.017)+.29*stain,1.-smoothstep(.22,.714,shade));
-       red=mix(red,vec3(.488,.093,.021),.247*smoothstep(44.,190.,d));
-       if(k==76)red*=base.r+.21;
-       c=mix(c,red,ochre);
+       float face=.14+windward;
+       float bank=smoothstep(-.112,.337,face+.043*gentle);
+       vec3 tanSand=mix(vec3(.548,.41,.274),vec3(.809,.711,.568),bank);
+       tanSand+=smoothstep(.29,.83,face)*vec3(.081,.09,.097);
+       tanSand+=stain*vec3(.83,.79,.74)+.031*inkNoise(vec3(p.x*.54,p.y*2.16,grain));
+       tanSand=mix(tanSand,vec3(.349,.261,.198)+.36*stain,1.-smoothstep(.22,.714,shade));
+       if(k==76)tanSand*=base.r+.21;
+       c=mix(c,tanSand,ochre);
     }
     if(twilight>.01&&h<60.){
       float light=0.;
@@ -276,15 +272,18 @@ void main(){
       float width=clamp(length(fwidth(g))*.37,.009,.078);
       float R=.026+.079*m.y*m.y;
       float dotty=1.-smoothstep(R-width,R+width,L);
-      float clusters=smoothstep(.08,.45,inkNoise(pos*.57)+.08);
+      float clusters=smoothstep(.08,.45,inkNoise(sandPos*.57)+.08);
       float alpha=dotty*step(m.x,.079+clusters*.33);
       c=mix(c,vec3(.219,.14,.137),alpha*(1.-smoothstep(35.,76.,d))*.98);
       c-=scuff(p*1.36,width)*clusters*.36*(1.-smoothstep(26.,46.,d));
     }
  }else if(k==65||k==66){
    // The dust volumes meet along a soft internal line, with a crisp outer edge.
-   tag=k==65?.73:.77;
-   c=base*mix(.877,1.,smoothstep(-.47,-.36,bright))+grain*.016;
+   tag=k==65?.803:.785;
+   float puff=inkNoise(pos*4.38)+.39*inkNoise(pos*10.82);
+   float roll=bright+.68*puff;
+   c=base*(.78+.23*smoothstep(-.56,.43,roll))+.091*puff;
+   c+=vec3(.12,.105,.093)*(1.-smoothstep(.02,.35,dot(eye,n)))*smoothstep(-.14,.36,roll);
    c=mix(c,c*vec3(.084,.19,.327)+.01,twilight);
  }else if(k==75){
    c=mix(base*(.83+.21*lit)+.056*grain,vec3(.93,.486,.316),smoothstep(.19,1.,st.x)*.78);
@@ -324,8 +323,8 @@ void main(){
    if(k==70)c=base*(.72+.33*lit)+grain*.031;
    if(ochre>.001&&k<40&&k!=28&&k!=31){
      float rim=pow(1.-abs(dot(n,eye)),2.)*smoothstep(-.13,.59,dot(n,sun));
-     vec3 bounced=c*vec3(1.09,.881,.798)+vec3(.024,.006,.004);
-     bounced+=vec3(.727,.351,.146)*(rim+.204*max(0.,dot(n,sun)));
+     vec3 bounced=c*vec3(1.05,1.015,.981)+vec3(.019,.014,.012);
+     bounced+=vec3(.66,.55,.41)*(rim+.204*max(0.,dot(n,sun)));
      c=mix(c,bounced,ochre);
    }
    if(twilight>0.&&((k!=28&&k!=29&&k!=12&&k!=31&&k<36)||k>=70)){
@@ -351,9 +350,19 @@ void main(){
  }
  // Distance washes out the pencil before the next section of desert arrives.
  vec3 haze=day(vec3(1.,.792,.559),vec3(1.,.674,.461),vec3(.019,.193,.36));
- haze=mix(haze,vec3(.685,.196,.044),ochre);
+ haze=mix(haze,vec3(.929,.864,.768),ochre);
  float air=(k==63||k==64)?.05+.69*smoothstep(70.,421.,d):.36*faraway;
- c=mix(c,haze,air);
+ air+=ochre*(.19*smoothstep(13.,42.,d)+.32*smoothstep(47.,138.,d));
+ c=mix(c,haze,min(.93,air));
+ if(gust>.01){
+   vec3 sp=pos*vec3(.041,.52,.185)+vec3(-.72*time,.054*time,.13*time);
+   float wind=.66+.54*inkNoise(sp)+.24*inkNoise(sp*2.45);
+   vec3 cloud=mix(mix(vec3(.987,.789,.49),vec3(.956,.88,.78),ochre),vec3(.099,.243,.385),twilight);
+   float layer=1.-smoothstep(.0,6.,pos.y);
+   float sweep=inkNoise(vec3(.21*pos.x-2.6*time,.86*pos.y+.104*pos.x,.68*pos.z+.38*time));
+   float scud=layer*smoothstep(.02,.41,sweep+.33*(wind-.5))*smoothstep(6.,19.,d);
+   c=mix(c,cloud,gust*(wind*(.59*smoothstep(9.,55.,d)+.39*layer*smoothstep(4.,28.,d))+.29*scud*(1.-parade)));
+ }
  if(gale>.001){
     c=mix(c,c*vec3(1.05,.819,.666),gale*.64);
     c=mix(c,vec3(.957,.446,.167),gale*smoothstep(23.,119.,d)*.719);

@@ -1,3 +1,6 @@
+import { crane } from './finale.js'
+import { collapse } from './audio.js'
+import { procession, spindrift } from './convoy.js'
 import {
   T,
   group,
@@ -41,6 +44,8 @@ const notifyHost = (data) => {
 const dial = gauge($('health')),
   desert = sand(),
   dust = plume(),
+  motorcade = procession(),
+  driftSand = spindrift(),
   police = [],
   slot = group()
 let hero,
@@ -83,7 +88,7 @@ let input = null,
   pressed = 0,
   dir = 0,
   lockTime = 0,
-  finishTime = 0,
+  ending = -1,
   best = 0
 const ramp = (a, b, x) => {
   let y = clamp((x - a) / (b - a))
@@ -219,7 +224,9 @@ function spawn(id, side, front, rate = 17) {
   police.push(c)
   return c
 }
-function reset() {
+function reset(retry = false) {
+  ending = -1
+  motorcade.clear()
   clearTouch()
   if (hero) release(hero)
   for (let c of police) release(c)
@@ -269,11 +276,7 @@ function reset() {
     passes: 0,
   }
   combat.reset(stats)
-  spawn('doof', 10.75, -12.6, 26)
-  spawn('giga', -5.7, -9.9, 24)
-  spawn('rock', 4.66, -4.93, 23)
-  spawn('peace', -9.64, -18.81, 25)
-  spawn('pole', 13.37, -34, 26)
+  if (!retry) motorcade.open(hero)
   next = 2
   mode = 'intro'
   $('help').textContent = 'Tap left or right to drift'
@@ -296,13 +299,23 @@ function begin() {
   if (mode === 'end') {
     const saved = input,
       k = contacts.get(input)
-    reset()
+    reset(true)
     if (saved !== null) {
       contacts.set(saved, k)
       input = saved
     }
   }
   if (mode !== 'intro') return
+  motorcade.clear()
+  Object.assign(hero, { x: 0, z: 0, a: 0, tow: 0, traveled: 0, bounce: 0, bank: 0, v: 0 })
+  trailer(hero, 0)
+  surface(hero)
+  if (hero.rear) surface(hero.rear)
+  spawn('doof', 10.75, -12.6, 26)
+  spawn('giga', -5.7, -9.9, 24)
+  spawn('rock', 4.66, -4.93, 23)
+  spawn('peace', -9.64, -18.81, 25)
+  spawn('pole', 13.37, -34, 26)
   audioStart(hero)
   mode = 'play'
   age = t
@@ -317,7 +330,8 @@ function begin() {
 }
 function summary(title, hint) {
   saveBest(true)
-  $('end').className = 'on'
+  $('end').className = mode === 'end' ? '' : 'on'
+  $('end').toggleAttribute('data-wreck', mode === 'end')
   label('result', title)
   const metres = floor(distance)
   const personalBest = metres > recordAtLaunch && mode === 'end'
@@ -332,11 +346,22 @@ function finish() {
   mode = 'end'
   dial.update(health(), time, lastDamage, lastRepair)
   $('health').hidden = true
-  audioStop()
   clearTouch()
-  finishTime = performance.now()
+  ending = 0
+  combat.wreck(hero)
+  collapse()
   $('hud').className = ''
   summary(stopped >= 2.12 ? 'Engine stalled' : 'Wrecked', 'Tap to run again')
+}
+function conclude(dt) {
+  if (ending >= 3.86) return
+  ending += dt
+  if (ending >= 0.17) hero.root.visible = false
+  combat.fallout(dt, ending)
+  if (ending >= 2.29 && !$('end').className) {
+    $('end').className = 'on'
+    audioStop()
+  }
 }
 function pause() {
   if (mode !== 'play') return
@@ -358,7 +383,7 @@ function resume() {
   wake()
 }
 function press(k) {
-  if (mode === 'load' || (mode === 'end' && performance.now() - finishTime < 675)) return
+  if (mode === 'load' || (mode === 'end' && ending < 2.29)) return
   if (mode === 'paused') {
     resume()
     return
@@ -392,12 +417,23 @@ function clearTouch() {
   pressed = key = dir = lockTime = 0
 }
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || mode === 'load' || (mode === 'end' && performance.now() - finishTime < 675))
-    return
+  if (e.button !== 0 || mode === 'load' || (mode === 'end' && ending < 2.29)) return
   e.preventDefault()
   if (mode === 'paused') {
     resume()
     return
+  }
+  if (mode === 'intro') {
+    const box = canvas.getBoundingClientRect()
+    const i = motorcade.pick(
+      hero,
+      (2 * (e.clientX - box.left)) / box.width - 1,
+      1 - (2 * (e.clientY - box.top)) / box.height,
+    )
+    if (i >= 0) {
+      select(i)
+      return
+    }
   }
   try {
     canvas.setPointerCapture(e.pointerId)
@@ -428,6 +464,7 @@ document.addEventListener('contextmenu', (e) => e.preventDefault())
 function interrupt() {
   clearTouch()
   if (mode === 'play') pause()
+  if (mode === 'end' && (document.hidden || offscreen)) audioStop()
   if (document.hidden || offscreen) stopClock()
 }
 document.addEventListener('visibilitychange', () => (document.hidden ? interrupt() : wake(true)))
@@ -836,7 +873,20 @@ function display() {
   else if (time > 4.1 && time < 8 && !stats.boosts) cue = 'Hold drift   Release for boost'
   label('status', cue)
   dial.update(health(), time, lastDamage, lastRepair)
-  audioUpdate(police, time, steer, stopped, stats.pressure, storm(time), hero.boost)
+  audioUpdate(
+    police,
+    time,
+    steer,
+    stopped,
+    stats.pressure,
+    max(storm(time), gust(time) * 0.61),
+    hero.boost,
+  )
+}
+function gust(t) {
+  const u = t % 81
+  const pass = (a, b) => ramp(a, a + 2.8, u) * (1 - ramp(b - 3.7, b, u))
+  return 0.66 * pass(7.3, 16.1) + 0.49 * pass(42, 53) + 0.76 * pass(65, 74)
 }
 function storm(t) {
   t %= 104
@@ -878,7 +928,7 @@ function framePack(dt) {
   zoomRate = (zoomRate - impulse * rate * dt) * drag
 }
 // Measure the chosen model only on selection or relayout. Leave the framing
-// fixed as the rig idles, including flags and the tall pole rider.
+// steady while the convoy moves, including flags and the tall pole rider.
 let refit = true
 const heading = document.querySelector('#intro h1')
 const roomChanged = () => {
@@ -904,6 +954,7 @@ function fitShowroom() {
     low = Infinity,
     high = -Infinity
   hero.root.traverseVisible((part) => {
+    if (part.name === 'Flame jet') return
     const points = part.geometry?.attributes.position
     if (!points) return
     clip.multiplyMatrices(viewProjection, part.matrixWorld)
@@ -932,19 +983,13 @@ function view(dt) {
   const rear = h.rear ? 1 : 0
   const aspect = clamp(0.53 / camera.aspect, 0.96, 1.44)
   const reach = zoom * (1 - 0.55 * ramp(0.64, 1.6, camera.aspect))
-  const focal = intro ? 47 : 59.8 + 6.2 * reach + 1.85 * driveKick + 2.25 * (1 - ramp(0, 0.84, time))
+  const focal = intro ? 54 : 59.8 + 6.2 * reach + 1.85 * driveKick + 2.25 * (1 - ramp(0, 0.84, time))
   if (camera.fov !== focal) {
     camera.fov = focal
     camera.updateProjectionMatrix()
   }
   if (intro) {
-    const az = 2.484 + 0.126 * rear + 0.061 * sin(t * 0.37)
-    const len = aspect * ((h.bike ? 9.232 : 14.19) + heavy * 6.68 + rear * 8.71)
-    const alt = (h.bike ? 2.116 : 3.33) + heavy * 1.77 + rear * 1.1
-    const cz = rear ? 2.164 : -0.19,
-      base = level(h.x, cz) * 0.71
-    camera.position.set(-sin(az) * len, alt + base, cz + cos(az) * len)
-    camera.lookAt(0, base + alt - Math.tan(atan2(alt - h.height * 0.419, len) + 0.062) * len, cz)
+    motorcade.drive(h, t)
   } else {
     if (camera.view?.enabled) camera.clearViewOffset()
     const sn = sin(camA),
@@ -966,12 +1011,14 @@ function view(dt) {
     camera.position.set(cx - sn * len, y, cz + cs * len)
     camera.lookAt(cx, y - Math.tan(pitch) * len, cz)
   }
+  if (ending >= 0) crane(h, camA, ending)
   uni.centre.value.set(h.x, 0, h.z)
   const phase = time % 104
   const dark = night ? 1 : ramp(31.3, 39.7, phase) * (1 - ramp(66, 76, phase))
   uni.gale.value = storm(time)
-  // The red hour belongs to the daytime lineup. Carry it over the first
-  // wheel turns, then let the existing sunlight and storm cycle take over.
+  uni.parade.value = intro ? 1 : 0
+  uni.gust.value = intro ? 0.37 : gust(time)
+  // Carry the chalk light over the first few seconds of driving.
   uni.ochre.value = night ? 0 : 1 - ramp(0.18, 4.25, time)
   uni.twilight.value = dark
   uni.evening.value = ramp(6, 15, phase) * (1 - ramp(72, 82, phase))
@@ -981,11 +1028,11 @@ function view(dt) {
     .normalize()
   uni.stageFire.value.w = 0
   let i = 0,
-    all = [h, ...police],
+    all = [h, ...(intro ? motorcade.pack : police)],
     wheels = []
   for (let c of all) {
     pose(c, intro ? t : time, c === h ? steer : clamp(wrap(c.a - drive) * 1.44, -1, 1), intro)
-    if (!c.dead) {
+    if (!c.dead && c.root.visible) {
       if (c.jet && c.heat > uni.stageFire.value.w) {
         const dx = c.jetpair ? 0 : c.jet[0]
         uni.stageFire.value.set(
@@ -998,7 +1045,8 @@ function view(dt) {
       }
       const sn = sin(c.a),
         cs = cos(c.a)
-      uni.vehicleLight.value[i++].set(c.x + sn * c.L, c.z - cs * c.L, sn, -cs)
+      if (i < uni.vehicleLight.value.length)
+        uni.vehicleLight.value[i++].set(c.x + sn * c.L, c.z - cs * c.L, sn, -cs)
       wheels.push(c)
       if (c.rear) wheels.push(c.rear)
     }
@@ -1006,8 +1054,9 @@ function view(dt) {
   if (intro && refit) fitShowroom()
   uni.vehicles.value = i
   desert(h, wheels, !intro)
-  dust(h, wheels.slice(1), dt, abs(steer), !intro)
-  hit = combat.draw(dt, !intro)
+  dust(h, wheels.slice(1), dt, abs(steer), !intro && ending < 0)
+  driftSand(h, all, t, intro, uni.gust.value)
+  hit = combat.draw(dt, !intro && ending < 0, ending)
   draw(h.x, h.z, t, hit, mode === 'play' ? dial : null)
 }
 let last = 0,
@@ -1035,7 +1084,7 @@ function frame(now) {
     return
   }
   const elapsed = last ? max(0, now - last) : 0
-  if (mode === 'paused' || (mode === 'end' && now - finishTime > 691)) {
+  if (mode === 'paused' || (mode === 'end' && ending >= 3.86)) {
     if (paint) view(0)
     paint = false
     last = 0
@@ -1058,6 +1107,13 @@ function frame(now) {
     }
 
     if (mode === 'play') display()
+  } else if (mode === 'end') {
+    let elapsed = dt
+    while (elapsed > 1 / 60) {
+      conclude(1 / 60)
+      elapsed -= 1 / 60
+    }
+    conclude(elapsed)
   }
   view(dt)
   wake()
@@ -1084,6 +1140,7 @@ if (DEBUG) {
         camA,
         zoom,
         health: health(),
+        ending,
         integrity,
         stopped,
         best: max(best, floor(distance)),
@@ -1092,6 +1149,7 @@ if (DEBUG) {
     },
     select,
     lineup,
+    pack: motorcade.pack,
     police,
     scene,
     view,
@@ -1115,7 +1173,10 @@ if (DEBUG) {
       if (mode === 'play') {
         t += 1 / 120
         step(1 / 120)
-        if (Math.round(time * 120) % 2 === 0) display()
+        if (mode === 'play' && Math.round(time * 120) % 2 === 0) display()
+      } else if (mode === 'end') {
+        t += 1 / 120
+        conclude(1 / 120)
       }
     },
   }

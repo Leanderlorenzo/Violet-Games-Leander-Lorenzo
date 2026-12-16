@@ -40,7 +40,16 @@ function catalogue(geo) {
     }
     const span = hypot(r - l, t - b, e - k)
     if (span > 0.57 && span < 3.28 && t > 0.31 && last - first >= 3)
-      list.push({ start, end: i, first, last, x: (l + r) * 0.5, y: (b + t) * 0.5, z: (k + e) * 0.5, span })
+      list.push({
+        start,
+        end: i,
+        first,
+        last,
+        x: (l + r) * 0.5,
+        y: (b + t) * 0.5,
+        z: (k + e) * 0.5,
+        span,
+      })
   }
   parts.set(geo, list)
   return list
@@ -133,7 +142,8 @@ export function shearWheel(c, x, z, stats) {
   const wheel = c.wheels
     .filter((w) => w.m.visible && w.m.parent === c.root)
     .sort(
-      (a, b) => hypot(a.m.position.x - x, a.m.position.z - z) - hypot(b.m.position.x - x, b.m.position.z - z),
+      (a, b) =>
+        hypot(a.m.position.x - x, a.m.position.z - z) - hypot(b.m.position.x - x, b.m.position.z - z),
     )[0]
   if (!wheel || c.track || c.hubLoss >= 2) return
   const { m, r } = wheel
@@ -217,4 +227,40 @@ export function buckle(body, px, py, pz, force, breaks, stats) {
     idx.needsUpdate = true
     throwPart(c, b, q.x, q.y, q.z, 0.099 + 0.08 * q.span, false, 0.85 + 0.36 * force, stats)
   }
+}
+
+// Scatter real fragments of the selected model with their existing paint.
+// The intact mesh stays in the pool for the next run.
+export function scatter(c, stats) {
+  const first = new Set(bits)
+  for (let side of [-1, 1]) {
+    for (let end of [-1, 1]) {
+      const x = side * c.W * 0.92,
+        z = end * c.L * 0.73
+      buckle(
+        c,
+        c.x + x * cos(c.a) - z * sin(c.a),
+        c.y + 1.14,
+        c.z + x * sin(c.a) + z * cos(c.a),
+        1,
+        5,
+        stats,
+      )
+    }
+  }
+  for (const { m, r } of c.wheels) {
+    if (!m.visible) continue
+    const local = c.root.worldToLocal(m.getWorldPosition(new T.Vector3()))
+    throwPart(c, m.geometry, local.x, local.y + 0.24, local.z, r, true, 1.81, stats)
+    m.visible = false
+  }
+  for (const p of bits)
+    if (!first.has(p)) {
+      const dir = Math.atan2(p.z - c.z, p.x - c.x) + 0.91 * (dice() - 0.5)
+      const speed = 6 + 9 * dice()
+      p.vx = speed * cos(dir)
+      p.vz = speed * sin(dir)
+      p.vy = 9 + dice() * 12
+      p.wz *= 1.37
+    }
 }

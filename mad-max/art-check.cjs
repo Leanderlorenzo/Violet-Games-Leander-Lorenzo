@@ -27,18 +27,28 @@ const controls = require('./controls.cjs')
     await p.goto(pathToFileURL(resolve('crossfire-test.html')).href + '#capture')
     await p.waitForFunction(() => !!window.md)
     await p.evaluate(() => document.fonts.ready)
+    await p.evaluate(() => md.idle(0.44))
+    await p.touchscreen.tap(67, 180)
+    assert.equal(await p.evaluate(() => md.hero.id), 'doof')
     const stats = await p.evaluate((controls) => {
       for (let i = 0; i < md.lineup.length; i++) {
         md.select(i)
+        const ids = new Set([md.hero, ...md.pack].map((c) => c.id))
+        if (ids.size !== md.lineup.length || md.pack.length !== md.lineup.length - 1)
+          throw Error('Missing convoy member')
         if (md.uni.ochre.value !== 1 || md.uni.twilight.value !== 0) throw Error('Incorrect garage sky')
       }
       md.select(1)
+      const before = md.hero.wheels[0].m.rotation.x
+      const sand = md.scene.getObjectByName('Suspended sand')
+      if (!sand.visible || sand.count > sand.instanceMatrix.count) throw Error('Invalid convoy dust')
       const jet = md.hero.root.getObjectByName('Flame jet')
       const poses = new Set()
       for (let i = 0; i < 12; i++) {
         md.idle(1 / 16)
         poses.add(jet.geometry.uuid)
       }
+      if (md.hero.wheels[0].m.rotation.x === before) throw Error('Static front wheel')
       const sky = document.getElementById('sky')
       sky.click()
       if (md.uni.ochre.value !== 0 || md.uni.twilight.value !== 1)
@@ -53,6 +63,7 @@ const controls = require('./controls.cjs')
         keys.set((at + frames) * 2, 0)
       }
       md.begin()
+      if (md.pack.length !== 0 || md.police.length !== 5) throw Error('Convoy was not released')
       const flashes = new Set()
       let peak = 0,
         streaks = 0
@@ -72,6 +83,33 @@ const controls = require('./controls.cjs')
         }
       }
       const skyAtFive = md.uni.ochre.value
+      for (let i = 0; i < 120 * 6; i++) md.advance()
+      md.view(1 / 60)
+      if (!md.scene.getObjectByName('Windborne grit').visible || md.uni.gust.value <= 0.2)
+        throw Error('Gust missing')
+      const metres = md.state.distance
+      md.finish()
+      let finale = 0
+      for (let i = 0; i < 120 * 4; i++) {
+        md.advance()
+        if (i % 8 === 0) {
+          md.view(1 / 15)
+          if (i === 120) {
+            md.press(1)
+            if (md.state.mode !== 'end' || document.getElementById('end').className)
+              throw Error('Ending skipped')
+          }
+          finale = Math.max(finale, clouds.count)
+          if (!md.camera.projectionMatrix.elements.every(Number.isFinite)) throw Error('Invalid lens')
+        }
+      }
+      if (md.state.distance !== metres || !document.querySelector('#end.on') || md.hero.root.visible)
+        throw Error('Invalid summary')
+      md.press(1)
+      md.view(0)
+      if (!md.hero.root.visible || md.state.health !== 1 || md.state.mode !== 'play' || clouds.visible)
+        throw Error('Retry still wrecked')
+
       md.select(0)
       if (clouds.visible || trails.visible || md.uni.afterglow.value.w)
         throw Error('Effects remained after reset')
@@ -82,8 +120,10 @@ const controls = require('./controls.cjs')
         peak,
         streaks,
         skyAtFive,
+        finale,
       }
     }, controls)
+    assert(stats.finale >= 230)
     assert.equal(stats.poses, 12)
     assert(stats.flashPoses >= 9)
     assert(stats.peak >= 60 && stats.streaks >= 24)

@@ -1,3 +1,4 @@
+import { burn } from './pigment.js'
 import { burnSound } from './audio.js'
 import { T, scene, uni, PI, TAU, damp, min, max, clamp, sin, cos, exp, abs, rng } from './core.js'
 
@@ -18,22 +19,13 @@ function incandescent() {
   g.setIndex(index)
   const m = new T.ShaderMaterial({
     side: T.DoubleSide,
+    uniforms: uni,
     vertexShader: `
       attribute float heat;
-      varying float temperature;
-      void main(){
-        temperature=heat;
-        gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader: `
-      varying float temperature;
-      void main(){
-        float h=clamp(temperature,0.,1.25);
-        vec3 rgb=mix(vec3(.38,.033,.004),vec3(1.18,.218,.015),smoothstep(.169,.221,h));
-        rgb=mix(rgb,vec3(1.26,.69,.096),smoothstep(.504,.58,h));
-        rgb=mix(rgb,vec3(1.31,1.08,.74),smoothstep(.886,.942,h));
-        gl_FragColor=vec4(rgb,.872);
-      }`,
+      varying vec3 pos;
+      varying float h;
+      void main(){pos=position;h=heat;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+    fragmentShader: burn,
   })
   const obj = new T.Mesh(g, m)
   obj.layers.set(3)
@@ -57,7 +49,12 @@ function incandescent() {
     const start = p / 4
     for (let j = 0; j < sides; j++) {
       const a = f + (j * TAU) / sides
-      vertex(x + r * cos(a), y + 0.07 * r * sin(3 * a), z + r * sin(a), temperature + 0.043 * sin(a * 3.1))
+      vertex(
+        x + r * cos(a),
+        y + 0.07 * r * sin(3 * a),
+        z + r * sin(a),
+        temperature + 0.043 * sin(a * 3.1),
+      )
       if (connect) {
         const k = start + j,
           l = start + ((j + 1) % sides)
@@ -111,7 +108,7 @@ function plume() {
         vec3 v=position;
         vec4 point=instanceMatrix*vec4(v,1.);
         float light=clamp(.43+.32*v.y+.16*v.x+.075*v.z,0.,1.);
-        tint=mix(vec3(.047,.044,.056),vec3(.305,.281,.275),light);
+        tint=mix(vec3(.047,.044,.056),vec3(.524,.514,.493),light);
         tint+=vec3(.68,.218,.044)*ash.y*(.62-.39*v.y);
         alpha=ash.x;
         gl_Position=projectionMatrix*viewMatrix*point;
@@ -121,7 +118,7 @@ function plume() {
       varying float alpha;
       void main(){gl_FragColor=vec4(tint,alpha);}`,
   })
-  const geometry = new T.IcosahedronGeometry(1, 0)
+  const geometry = new T.IcosahedronGeometry(1, 2)
   const attr = new T.InstancedBufferAttribute(new Float32Array(3 * 54), 3).setUsage(T.DynamicDrawUsage)
   geometry.setAttribute('ash', attr)
   const clouds = new T.InstancedMesh(geometry, material, 54)

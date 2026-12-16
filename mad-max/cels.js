@@ -1,33 +1,21 @@
+import { burn } from './pigment.js'
 // Volumetric fire cycles. Each pose is built once. Swap complete shapes on
 // exposure boundaries, while the parent follows the vehicle at render speed.
-import { T, mesh, TAU, sin, cos, clamp, rng } from './core.js'
+import { T, uni, mesh, TAU, sin, cos, clamp, rng } from './core.js'
 
 const paint = new T.ShaderMaterial({
   side: T.DoubleSide,
+  uniforms: uni,
   vertexShader: `
     attribute float heat;
     varying float h;
-    varying vec3 world;
+    varying vec3 pos;
     void main(){
       h=heat;
-      world=(modelMatrix*vec4(position,1.)).xyz;
-      gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      pos=position;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
     }`,
-  fragmentShader: `
-    varying vec3 world;
-    varying float h;
-    void main(){
-      vec3 n=normalize(cross(dFdx(world),dFdy(world)));
-      float facing=abs(dot(n,normalize(cameraPosition-world)));
-      float v=h-.284*(1.-facing)+.038*n.y;
-      vec3 c=mix(vec3(.55,.053,.019),vec3(.966,.162,.028),smoothstep(.007,.121,v));
-      c=mix(c,vec3(1.,.38,.038),smoothstep(.254,.285,v));
-      c=mix(c,vec3(1.,.693,.085),smoothstep(.45,.493,v));
-      c=mix(c,vec3(1.,.894,.356),smoothstep(.629,.68,v));
-      c=mix(c,vec3(1.,.992,.815),smoothstep(.817,.866,v));
-      c*=1.-.34*(1.-smoothstep(.0,.081,facing));
-      gl_FragColor=vec4(c,.881);
-    }`,
+  fragmentShader: burn,
 })
 
 // Sweep a succession of unequal sections along the tongue. A transported
@@ -170,6 +158,27 @@ function torch(frame) {
         5,
       )
     }
+  }
+  // Fine split tongues joining and breaking away over twelve exposures.
+  for (let j = 0; j < 16; j++) {
+    const u = ((j * 5 + frame) % 12) / 12
+    const angle = j * 2.4 + 0.33 * sin(phase - j + u)
+    const ribbon = []
+    for (let k = 0; k <= 7; k++) {
+      const v = k / 7
+      const a = angle + 0.46 * sin(v * 4 + phase - j)
+      const depth = 0.49 + u * 2.9 + v * (0.71 + 0.91 * u)
+      const radius = (0.26 + 0.47 * u) * (0.57 + 1.08 * v) + 0.087 * cos(phase * 2 + v * 6)
+      const thickness = 0.008 + (0.063 + 0.085 * sin(u * Math.PI)) * Math.pow(sin(v * Math.PI), 1.3)
+      ribbon.push([
+        radius * cos(a) + hook * v,
+        radius * sin(a) + 0.58 * u + 0.29 * v * v,
+        -depth,
+        thickness,
+        0.84 - 0.45 * v - 0.26 * u,
+      ])
+    }
+    tip(ribbon, j, 5)
   }
   return finish()
 }

@@ -6,6 +6,7 @@ import { clamp, sin, max, min, abs } from './core.js'
 let ac,
   music,
   out,
+  motor,
   playReport,
   silenceTimer,
   buffer,
@@ -36,17 +37,20 @@ export function audioStart(hero) {
     out = ac.createGain()
     out.gain.value = 0.394
     out.connect(compressor)
+    motor = ac.createGain()
+    motor.connect(out)
     const musicBus = ac.createGain()
     const musicLevel = ac.createGain()
     musicLevel.gain.value = 0.956
-    musicBus.connect(musicLevel).connect(out)
-    sfx = sounds(ac, out, musicBus)
+    musicBus.connect(musicLevel).connect(motor)
+    sfx = sounds(ac, motor, musicBus)
     playReport = soundBank(ac, stereo)
     buffer = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate)
     const a = buffer.getChannelData(0)
     for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1
     music = score(ac, musicBus)
   } else if (ac.state !== 'running') ac.resume()
+  motor.gain.setTargetAtTime(1, ac.currentTime, 0.029)
   if (hero) sfx.start(hero)
   out.gain.setTargetAtTime(0.394, ac.currentTime, 0.058)
 }
@@ -125,7 +129,15 @@ export function volley(pan, alternate, cycle, opening) {
   sfx?.volley(pan, alternate, cycle, opening)
   if (ac && (opening || alternate)) {
     const now = ac.currentTime
-    const whomp = generator('sine', alternate ? 139 : 183, 0.0001, 'lowpass', 432, 0.72, stereo(pan * 0.34))
+    const whomp = generator(
+      'sine',
+      alternate ? 139 : 183,
+      0.0001,
+      'lowpass',
+      432,
+      0.72,
+      stereo(pan * 0.34),
+    )
     whomp.f.exponentialRampToValueAtTime(alternate ? 41 : 63, now + 0.063)
     whomp.gain.linearRampToValueAtTime(alternate ? 0.48 : 0.326, now + 0.004)
     whomp.gain.exponentialRampToValueAtTime(0.0001, now + (alternate ? 0.24 : 0.153))
@@ -240,5 +252,27 @@ export function thunder(pan, scale) {
     v.gain.linearRampToValueAtTime(vol * scale * 0.87, now + 0.009)
     v.gain.exponentialRampToValueAtTime(0.0001, now + life)
     v.osc.stop(now + life + 0.02)
+  }
+}
+
+export function collapse() {
+  if (!ac) return
+  const at = ac.currentTime
+  motor.gain.setTargetAtTime(0, at, 0.102)
+  thunder(0, 1.15)
+  for (const [side, delay, hz, length, peak] of [
+    [-0.64, 0.16, 681, 1.64, 0.91],
+    [0.61, 0.27, 1240, 1.46, 0.83],
+    [0, 0.44, 205, 2.49, 1.29],
+    [-0.3, 0.69, 2084, 2.1, 0.21],
+  ]) {
+    const voice = generator('noise', 0, 0.00001, 'lowpass', hz, 0.83, stereo(side))
+    const t = at + delay
+    voice.gain.setValueAtTime(0.00001, t)
+    voice.gain.linearRampToValueAtTime(peak, t + 0.089)
+    voice.gain.exponentialRampToValueAtTime(0.00001, t + length)
+    voice.cut.setValueAtTime(hz, t)
+    voice.cut.exponentialRampToValueAtTime(53, t + length)
+    voice.osc.stop(t + length + 0.02)
   }
 }

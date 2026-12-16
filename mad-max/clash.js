@@ -24,7 +24,7 @@ import { flashMesh, strike } from './cels.js'
 import { strobes } from './strobes.js'
 import { fireTrail } from './firebrand.js'
 import { burst, smoke, simulateFX } from './effects.js'
-import { buckle, shearWheel, stepScrap } from './scrap.js'
+import { scatter, buckle, shearWheel, stepScrap } from './scrap.js'
 import { trailer } from './fleet.js'
 import { surface } from './sand.js'
 import { volley, replySound, ping, bodyHit, wreckSound, contactSound, movement } from './audio.js'
@@ -436,7 +436,53 @@ export function clash(h, pack, wear) {
     stepScrap(dt, h)
     return close
   }
-  function draw(dt, active) {
+  function wreck(c) {
+    s.flight = null
+    riposte = null
+    shake = 0
+    fx.reset()
+    fire.reset()
+    strobe.reset()
+    scatter(c, stats)
+    burst(c.x, c.y + 1.1, c.z, 53, 0, 0)
+    for (const other of pack) {
+      const dx = other.x - c.x,
+        dz = other.z - c.z
+      other.delay = Math.min(0.71, hypot(dx, dz) / 35)
+      other.boom = 0
+    }
+  }
+  function fallout(dt, t) {
+    for (const c of pack) {
+      if (c.dead) {
+        tumble(c, dt)
+        continue
+      }
+      if (t < c.delay) {
+        c.x += c.dx * dt * 0.53
+        c.z += c.dz * dt * 0.53
+        c.traveled += c.v * dt * 0.53
+        trailer(c, dt)
+        surface(c)
+        if (c.rear) surface(c.rear)
+        continue
+      }
+      const a = atan2(c.z - h.z, c.x - h.x)
+      c.dx = cos(a) * 12
+      c.dz = sin(a) * 12
+      c.spin = 2.64
+      c.angular = c.rear ? 0 : 4.6
+      c.lift = c.landed = 0
+      c.rise = 7.3
+      c.dead = 3.6
+      c.boom = c.delay < 0.49 ? 0.116 : 0
+      shearWheel(c, -c.W, c.L, stats)
+    }
+    fx.step(dt)
+    simulateFX(dt)
+    stepScrap(dt, h)
+  }
+  function draw(dt, active, ending = -1) {
     strobe.draw(dt, active ? s : null)
     arc(active ? s.flight : null)
     returnFlash.visible = tracer.visible = false
@@ -458,9 +504,9 @@ export function clash(h, pack, wear) {
         uni.reply.value.set(origin.x, origin.y, origin.z, 2.1 * (1 - elapsed / 0.11))
       }
     }
-    fx.draw()
+    fx.draw(ending)
     fire.draw()
     return shake
   }
-  return { draw, step, reset, tumble, collide, carom }
+  return { draw, step, reset, wreck, fallout, tumble, collide, carom }
 }
