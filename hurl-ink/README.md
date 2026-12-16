@@ -1,10 +1,12 @@
 # Hurl Ink for Violet
 
-Open **Hurl Ink.app** on Mac or open **dist/Hurl-Ink.html** in a browser. The page runs offline. The Violet app uses its own ID, `hurlink`, so it can sit beside Hurl on the phone.
+This is the color edition. You start in the Corridor as the runner with the silenced pistol. Tap the character to switch to the white creature.
+
+From this source folder, run `./tools/web.sh` with Python 3 and Rust’s `wasm32-unknown-unknown` target installed. Open `dist/Hurl-Ink.html` to play offline. The [build instructions](#rebuild) also cover Mac and VioletOS. The Violet app uses its own ID, `hurlink`, so it can sit beside Hurl on the phone.
 
 ## Play
 
-You start in the Corridor just as in Hurl. Tap a point on the floor to walk there or hold and drag to steer. Sound begins with the first gesture.
+Tap a point on the floor to walk there or hold and drag to steer. Sound begins with the first gesture.
 
 - **Tap the character** to switch between the runner and the creature.
 - **Tap the three dots** before moving to cycle from Corridor to Junction to Vault. In the browser, add `#vault` or `#vault-creature` to the address to start in the Vault.
