@@ -57,8 +57,8 @@ static void tally(void){
  int jump=(int)(2.5f*(1-ease(age,.025f,.21f)));
  U number=blend(PAPER,GOLD,pulse);
  U words=0xeadfc9;
- for(int shadow=3;shadow>=0;shadow--){
-  int x=cx+(shadow==3?-1:shadow==1?1:0)*s,y=cy+(shadow==2?-1:shadow==1?2:0)*s;
+ for(int shadow=1;shadow>=0;shadow--){
+  int x=cx+shadow*s,y=cy+shadow*2*s;
   U ink=shadow?INK:words;
   int start=x-gap-63*s;
   tallyWord(start,y,s,"KILLS",ink);

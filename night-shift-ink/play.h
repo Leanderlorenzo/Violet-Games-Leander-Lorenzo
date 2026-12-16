@@ -117,15 +117,6 @@ static int plan(V p){
    }
 
   }
-  // Refine the last radial step so a tap on stone lands at its edge.
-  if(best<1e5f){
-   V toward=unit(sub(p,snap));float lo=0,hi=min(.095f,dist(p,snap));
-   for(int k=0;k<5;k++){
-    float d=(lo+hi)*.5f;
-    if(reachable(add(snap,mul(toward,d))))lo=d;else hi=d;
-   }
-   snap=add(snap,mul(toward,lo));
-  }
   p=snap;
  }
  goal=p;path=0;steps[path++]=p;
@@ -177,8 +168,8 @@ static void reset(int floor,int fresh){
  for(int i=0;i<total;i++){
   Actor*g=people+i;g->idle=i*1.44f;g->turn=1;g->gait=i*.27f;
  }
- cx=sx(spawn.x,spawn.z)+(floor?-.25f:1.848f*portraitBias());
- cy=sy(spawn.x,0,spawn.z)+(floor?-.16f:-.649f);
+ cx=sx(spawn.x,spawn.z)+(floor?-.39f:-.08f+portraitBias()*1.04f);
+ cy=sy(spawn.x,0,spawn.z)+(floor?.08f:-1.26f-portraitBias()*1.71f);
  hp=3;mode=RUN;path=firstTap=tracked=touching=0;entry=1;timer=transition=chapter=hit=flash=shake=impact=cooldown=tapTime=panX=panY=hush=0;
 }
 static void newGame(void){elapsed=0;downed=alarms=attempts=0;reset(0,1);}
@@ -194,13 +185,7 @@ static void walk(Actor*g,V old,float dt){
  // The heel settles just after the cycle begins when walking, earlier in a run.
  float settle=.986f+run*.169f;
  if((int)(g->gait+settle)!=(int)(prev+settle)&&!victim&&!g->dead&&speed>.41f){
-  if(g==&me){
-   if(!stun&&mode==RUN){
-    sound(FOOT,.099f+.051f*run);
-    V at=add(g->p,add(mul(dir(g->ang),-.24f),mul(perp(dir(g->ang)),((int)(g->gait+settle)&1)?.104f:-.104f)));
-    emit(lift(at,.046f),lift(mul(dir(g->ang),-.32f),.35f),Q(.118f+.077f*run,0,0),DUST,0xffeac2);
-   }
-  }
+  if(g==&me){if(!stun&&mode==RUN)sound(FOOT,.099f+.051f*run);}
   else if(dist(me.p,g->p)<5)sound(STEP,.122f*ease(dist(me.p,g->p),5,1));
  }
 }
@@ -242,32 +227,30 @@ static void shoot(Actor*g){
 // Give the whole silhouette a finger-sized hit area. In groups, favour
 // the closest body and use depth only to break visually identical hits.
 static int targetAt(float x,float y){
- int lock=0;float best=1e8f;
+ int lock=0;
+ float radius=max(23*pointScale,zoom*.51f),best=1e8f;
  for(int i=1;i<total;i++)if(!people[i].dead&&i!=victim){
-  V v=people[i].p;float scale=zoom*magnify(v,.86f);
-  float top=py(v,1.82f),foot=py(v,0);
-  float ax=pxh(v,1.82f*sat((foot-y)/max(1,foot-top)));
-  float radius=max(22*pointScale,scale*.389f);
-  if(ax+.24f*scale<0||ax-.24f*scale>=W||foot<0||top>=H)continue;
+  V v=people[i].p;
+  float ax=px(v),top=py(v,1.78f),foot=py(v,0);
+  if(ax+zoom*.27f<0||ax-zoom*.27f>=W||foot<0||top>=H)continue;
   float dx=x-ax,dy=max(0,max(top-y,y-foot));
   if(sq(dx)+sq(dy*1.28f)>sq(radius))continue;
   float mid=y-(foot+top)*.5f;
-  float cost=(sq(dx)+sq(dy*1.47f)+.016f*sq(mid))/sq(radius)-.62f*foot/zoom;
+  float cost=sq(dx)+sq(dy*1.47f)+.051f*sq(mid)-foot*.002f;
   if(cost<best){best=cost;lock=i;}
  }
  return lock;
 }
 static void order(float x,float y,int drag){
  // Map to the most recent displayed view, including the hit impulse.
- cx+=viewKick.x;cy+=viewKick.z;
- V p=ground(x,y);
+ x+=viewKick.x*zoom;y+=viewKick.z*zoom;
+ V p=inverse(cx+(x-W*.5f)/zoom,cy+(y-H*.5f)/zoom,0);
  int lock=drag?0:targetAt(x,y);
- cx-=viewKick.x;cy-=viewKick.z;
  // A second tap on the same actor during contact should not become
  // a floor order behind them. Another live actor can still be queued.
  if(victim&&!lock&&!drag){
   V held=people[victim].p;
-  if(absf(x-pxh(held,.9f))<max(19*pointScale,.36f*zoom)&&
+  if(absf(x-px(held))<max(19*pointScale,.36f*zoom)&&
      absf(y-py(held,.86f))<.77f*zoom+9*pointScale){touching=0;return;}
  }
  // Keep the ripple at the point of contact even if the path ends short.
@@ -277,8 +260,7 @@ static void order(float x,float y,int drag){
   if(!lock)aim=p;
  }
  if(lock)p=people[lock].p;
- float lever=max(18*pointScale,zoom*magnify(exitPt,1)*1.19f);
- int gate=!mark&&!drag&&!lock&&absf(pxh(P(exitPt.x,2.33f),1.14f)-x)<lever&&absf(py(P(exitPt.x,2.33f),1.14f)-y)<lever;
+ int gate=!mark&&!drag&&!lock&&absf(px(P(exitPt.x,2.33f))-x)<zoom*1.2f&&absf(py(P(exitPt.x,2.33f),1.14f)-y)<zoom*1.35f;
  if(gate)p=exitPt;
  selectedOnContact=0;
  tracked=lock;
@@ -427,14 +409,28 @@ static void tick(float dt){
  }
  zoom=lens;
  float tx=sx(me.p.x,me.p.z),ty=sy(me.p.x,0,me.p.z);
- float start=level?0:1-ease(dist(me.p,spawn),.1f,2.82f);
- tx+=portraitBias()*start*1.848f;
- ty-=.16f+.489f*start;
- if(!victim&&path&&mode==RUN){V v=unit(sub(steps[path-1],me.p));tx+=sx(v.x,v.z)*.59f;ty+=sy(v.x,0,v.z)*.58f;}
+ float h=H/zoom,w=W/zoom;
+ // Keep the player nearer the middle of the narrow axis so the building
+ // centre doesn't draw the camera away from the ends of long passages.
+ float portrait=portraitBias();
+ tx=mix(tx,sx(spanX*.5f,spanZ*.5f),min(.23f,w*mix(.012f,.007f,portrait)));
+ ty=mix(ty,sy(spanX*.5f,0,spanZ*.5f),min(.27f,h*.022f))-.73f;
+ if(!level&&me.p.z>spanZ-1)ty-=sm((me.p.z-spanZ+1)*.5f)*1.04f;
+ if(portrait){
+  // Leave room at the short edges for both the agent and the first
+  // patrol. Look into the building instead of across the roof boundary.
+  float start=!level?1-ease(dist(me.p,spawn),.1f,2.78f):0;
+  tx+=portrait*start*1.01f;
+  float centre=sy(spanX*.5f,0,spanZ*.5f);
+  ty+=portrait*clamp((centre-ty)*.27f,-1.85f,1.85f);
+ }
+ if(!victim&&path&&mode==RUN){V v=unit(sub(steps[path-1],me.p));tx+=sx(v.x,v.z)*.49f;ty+=sy(v.x,0,v.z)*.47f;}
  // Critically damped follow with a short look ahead in the direction of travel.
  float k=11.6f;
  float decay=1/(1+k*dt+.5f*sq(k*dt));
  float vx=panX+k*(cx-tx),vy=panY+k*(cy-ty);
  cx=tx+(cx-tx+vx*dt)*decay;cy=ty+(cy-ty+vy*dt)*decay;
  panX=(panX-k*vx*dt)*decay;panY=(panY-k*vy*dt)*decay;
+ cx=clamp(cx,sx(spanX*.5f,spanZ*.5f)-MW*.5f/SC+w/2+.25f,sx(spanX*.5f,spanZ*.5f)+MW*.5f/SC-w/2-.25f);
+ cy=clamp(cy,sy(spanX*.5f,0,spanZ*.5f)-MH*.5f/SC+h/2+.3f,sy(spanX*.5f,0,spanZ*.5f)+MH*.5f/SC-h/2-.3f);
 }

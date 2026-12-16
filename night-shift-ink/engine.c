@@ -1,4 +1,4 @@
-/* Night Shift / Ink | Perspective ink renderer & simulation. metres, seconds, Y up. */
+/* Night Shift | CPU orthographic renderer & simulation. metres, seconds, Y up. */
 #include <stdint.h>
 #include <stddef.h>
 #ifdef __wasm__
@@ -67,29 +67,75 @@ static int W=1024,H=552,level;
 // Use the same fixed magnification for rendering and inverse touch projection.
 #define CAMERA_SCALE 1.08f
 static float lens=SC,zoom=SC,cx,cy,clocktime;
-static U frame[LIM],albedo[LIM];
-static int16_t dep[LIM],surfaceDepth[LIM];
+static U scene[MW*MH],frame[LIM];
+static int16_t alt[MW*MH],dep[LIM];
+static float roof[640*512]; // elevation buffer for baked occlusion
+static int16_t surfaceDepth[LIM];
+static int drawing=-1;
+static int ghost;static int stride,rows,baking;
+static float scale,ox,oy;
 static inline float sx(float x,float z){return SQ*(x-z);}
 static inline float sy(float x,float y,float z){return SQ*EL*(x+z)-EV*y;}
+static inline float px(V a){return W*.5f+(sx(a.x,a.z)-cx)*zoom;}
+static inline float py(V a,float y){return H*.5f+(sy(a.x,y,a.z)-cy)*zoom;}
 static inline V inverse(float u,float v,float h){float a=(v+h*EV)/EL;return P((a+u)*SQ,(a-u)*SQ);}
-// A pitched lens. Height multiplied by reciprocal depth is affine in
-// raster space and orders surfaces on the same viewing ray.
-static inline float convergence(void){return zoom/(.405f*H);}
-static inline float magnify(V p,float h){
- float d=sy(p.x,0,p.z)-cy+h*.45f;
- return 1/max(.19f,1-d*convergence());
-}
-static inline float pxh(V a,float h){return W*.5f+(sx(a.x,a.z)-cx)*zoom*magnify(a,h);}
-static inline float px(V a){return pxh(a,0);}
-static inline float py(V a,float y){return H*.615f+(sy(a.x,y,a.z)-cy)*zoom*magnify(a,y);}
-static inline V ground(float x,float y){
- float q=(y-H*.615f)/zoom,inv=1/max(.155f,1+q*convergence());
- return inverse(cx+(x-W*.5f)/zoom*inv,cy+q*inv,0);
-}
 typedef struct{float x,y,h;} Screen;
-static Screen project(Vec v){
- V a=P(v.x,v.z);float f=magnify(a,v.y);
- return (Screen){W*.5f+(sx(v.x,v.z)-cx)*zoom*f,H*.615f+(sy(v.x,v.y,v.z)-cy)*zoom*f,v.y*f};
+static Screen project(Vec v){return (Screen){ox+scale*sx(v.x,v.z),oy+scale*sy(v.x,v.y,v.z),v.y};}
+static inline Screen delta(Screen a,Screen b){return (Screen){a.x-b.x,a.y-b.y,a.h-b.h};}
+static inline void quad(Screen p,Screen u,Screen v,U c){
+ float determinant=u.x*v.y-u.y*v.x;
+ if(absf(determinant)<.005f)return;
+ float inv=1/determinant,ax=v.y*inv,bx=-u.y*inv,ay=-v.x*inv,by=u.x*inv;
+ int l=max(0,p.x+min(0,u.x)+min(0,v.x)),r=min(stride,p.x+max(0,u.x)+max(0,v.x)+1);
+ int t=max(0,p.y+min(0,u.y)+min(0,v.y)),b=min(rows,p.y+max(0,u.y)+max(0,v.y)+1);
+ U*buf=baking?scene:frame;int16_t*depth=baking?alt:dep;
+ float hh=(p.h+4)*2048,du=u.h*2048,dv=v.h*2048;
+ for(int y=t;y<b;y++){
+  float a=(l+.5f-p.x)*ax+(y+.5f-p.y)*ay,k=(l+.5f-p.x)*bx+(y+.5f-p.y)*by;
+  for(int x=l;x<r;x++,a+=ax,k+=bx){
+   if(a<-.0004f||a>1.0004f||k<-.0004f||k>1.0004f)continue;
+   int i=y*stride+x,h=(int)(hh+a*du+k*dv);
+   if(h>=depth[i]){buf[i]=c;depth[i]=h;}
+   else if(!baking&&ghost&&drawing>=0&&surfaceDepth[i]>h+26&&depth[i]==surfaceDepth[i]&&surfaceDepth[i]>8540&&!(buf[i]&0xff000000)){
+    buf[i]=0x1000000|blend(buf[i],drawing==0?0xfff3d6:0xd7d3be,drawing==0?.57f:.26f);
+   }
+  }
+ }
+}
+static inline void box(float x,float y,float z,float w,float h,float d,U col){
+ float l=x-w*.5f,r=l+w,t=z-d*.5f,b=t+d;
+ Screen p=project(Q(r,y+h,b)),a=delta(project(Q(l,y+h,b)),p),s=delta(project(Q(r,y+h,t)),p),down={0,EV*scale*h,-h};
+ if(h>.001f){quad(p,a,down,col|0x1000000);quad(p,s,down,col|0x2000000);}
+ quad(p,s,a,col);
+ if( h>.025f){
+ int X=max(0,(l+4)*16+.5f),Z=max(0,(t+4)*16+.5f),XX=min(640,(r+4)*16+.5f),ZZ=min(512,(b+4)*16+.5f);
+ for(int j=Z;j<ZZ;j++)for(int i=X;i<XX;i++)roof[j*640+i]=max(roof[j*640+i],y+h);
+ }
+}
+static inline float surface(float x,float z){int i=(x+4)*16,j=(z+4)*16;return (U)i<640&&(U)j<512?roof[j*640+i]:-.3f;}
+static inline int inside(float x,float z){return x>0&&x<spanX&&z>0&&z<spanZ;}
+#define MX (MW/2-SC*SQ*(spanX-spanZ)*.5f)
+#define MY (MH/2-SC*(spanX+spanZ)*.5f*SQ*EL)
+#include "print.h"
+static void illuminate(void){
+ palette();
+ for(int j=0;j<MH;j++)for(int i=0;i<MW;i++){
+  int k=j*MW+i; U c=scene[k];int f=(c>>24)&3;
+  if(!c){scene[k]=0;continue;}
+  float y=alt[k]/2048.f-4;V p=inverse((i+.5f-MX)/SC,(j+.5f-MY)/SC,y);
+  float x=p.x,z=p.z;int in=inside(x,z);
+  if(f==1)z+=.06f;if(f==2)x+=.06f;
+  float oc=0;
+  for(int n=0;n<8;n++){
+   float dx=cs(n*PI*.25f),dz=sn(n*PI*.25f);
+   oc+=sat((surface(x+dx*.14f,z+dz*.14f)-y)*5)+.79f*sat((surface(x+dx*.56f,z+dz*.56f)-y)*1.8f);
+  }
+  float a=(1-oc*.056f)*(f==2?.61f:f==1?.77f:1);
+  scene[k]=press(c,f,y,x,z,a,!in,k);
+  if(c&0x8000000)scene[k]|=0x80000000;
+  else if(!f&&y>.245f)scene[k]|=0x1000000;
+  else if(f)scene[k]|=0x2000000;
+ }
 }
 typedef struct{float l,t,r,b;int solid;} Rect;
 static Rect obs[240];static int nr;
@@ -111,8 +157,8 @@ static const char*names[]={"ROOF / SIGNAL DECK","01 / OPERATIONS","G / FREIGHT",
 void size(int w,int h){
  if(w<1||w>1600||h<1||h>1400||w*h>LIM)return;
  W=w;H=h;viewKick=P(0,0);
- float wide=min(w/10.3f,h/8.3f);
- lens=CAMERA_SCALE*mix(wide,min(w/7.08f,h/9.23f),portraitBias());zoom=lens;
+ float wide=max(h/7.65f,min(w/10.4f,h/5.84f));
+ lens=CAMERA_SCALE*mix(wide,w/8.45f,portraitBias());zoom=lens;
 }
 void density(float pixelsPerPoint){pointScale=clamp(pixelsPerPoint,.55f,2.5f);}
 void boot(int floor,int muted){mute=muted;resetMoves();reset(floor,1);}
@@ -145,9 +191,9 @@ void togglePause(void){
 #endif
 void advance(float dt){dt=min(dt,.12f);while(dt>.000001f){float step=min(dt,1.f/90);tick(step);dt-=step;}}
 U* pixels(void){
- // Supersize phone canvases use the same field of view as the handset.
+ // The 3D pass uses an integer pixel grid. Text and hit testing keep display coordinates.
  int w=W,h=H;
- int pair=min(W,H)>=684;
+ int pair=min(W,H)>=594;
  if(pair){W=(w+1)>>1;H=(h+1)>>1;zoom=lens*.5f;}
  drawScene();grade();tapRipples();showSelection();
  if(pair){

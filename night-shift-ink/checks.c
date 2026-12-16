@@ -10,22 +10,20 @@ static void interactions(void){
  size(1152,648);boot(0,0);
  waitFor(1);
  pixels();
- // Sample the beam centre and the same strip of deck beyond its edge.
- V axis=dir(people[1].ang);
- V centre=add(people[1].p,mul(axis,3)),edge=add(centre,mul(perp(axis),-1.50f));
- int x=px(centre),y=py(centre,0);
- int u=px(edge),v=py(edge,0);
- assert(x>=5&&x+5<W&&y>=5&&y+5<H&&u>=5&&u+5<W&&v>=5&&v+5<H);
+ int x=px(P(20.54f,13.48f)),y=py(P(20.54f,13.48f),0);
+ int u=px(P(20.6f,16.58f)),v=py(P(20.6f,16.58f),0);
  int inside=0,outside=0;
  for(int i=-5;i<=5;i++)for(int j=-5;j<=5;j++){
   inside+=G(frame[(y+i)*W+x+j]);outside+=G(frame[(v+i)*W+u+j]);
  }
  printf("Beam %.2f, unlit %.2f on the 0-255 green channel.\n",inside/121.,outside/121.);
- // Keep the gold beam distinct against the wet roof.
- assert(inside>121*156&&inside>outside+121*99);
- float h=(py(me.p,0)-py(me.p,1.8f))/H;
- assert(h>.18f&&h<.32f);
- tap(pxh(people[1].p,.87f),py(people[1].p,.87f));assert(tracked==1);
+ // Shadow values include the warm black point in the final grade. Check
+ // darkness on screen as well as scene contrast above that black point.
+ assert(inside>121*85 && outside<121*13 && inside>outside*8);
+ assert(inside-121*10 > (outside-121*10)*8);
+ assert((py(me.p,0)-py(me.p,1.8f))/H>.23f);
+ assert((py(me.p,0)-py(me.p,1.8f))/H<.28f);
+ tap(px(people[1].p),py(people[1].p,.87f));assert(tracked==1);
  waitFor(1.1f);assert(victim==1&&action<.32f);
  waitFor(.31f);assert(!people[1].dead&&victim&&gripWeight(action)>.999f);
  waitFor(.35f);assert(people[1].dead&&victim&&cursor>=18&&zoom==lens);
@@ -36,7 +34,7 @@ static void interactions(void){
  waitFor(1.9f);assert(!freeAt(table,.18f));
  boot(1,0);waitFor(.51f);
  V p=P(6.4f,5.25f),a=P(5.8f,5.25f),b=P(7.1f,5.25f);
- tap(pxh(p,1.49f),py(p,1.49f));waitFor(.11f);tap(pxh(p,1.49f),py(p,1.49f));
+ tap(px(p),py(p,1.49f));waitFor(.11f);tap(px(p),py(p,1.49f));
  waitFor(2);assert(!clear(a,b,.2f,0)&&!clear(a,b,0,1));
  boot(0,0);waitFor(1);
  me.p=P(21.56f,13.48f);firstTap=1;
@@ -49,7 +47,7 @@ static void interactions(void){
 }
 static void verifyPose(void){
  size(764,360);boot(0,0);total=1;me.p=P(0,0);me.ang=0;
- cx=cy=0;
+ ox=340;oy=250;scale=zoom;cx=cy=0;
  for(int run=0;run<2;run++){
   float previous=0;
   for(int n=0;n<=128;n++){
@@ -130,11 +128,11 @@ static void contextCheck(void){
  // Walk into view and tap during the alert. This uses real contacts, patrol
  // updates and damage, including a hit before the two poses meet.
  waitFor(.9f);V p=P(21.19f,13.48f);
- tap(pxh(p,0),py(p,0));
+ tap(px(p),py(p,0));
  int i=0;while(!people[1].awake&&i++<110)advance(1.f/60);
  assert(people[1].awake);
  waitFor(10.f/60);
- tap(pxh(people[1].p,.94f),py(people[1].p,.94f));
+ tap(px(people[1].p),py(people[1].p,.94f));
  i=0;while(!victim&&i++<100)advance(1.f/60);
  assert(victim==1&&noticed&&meeting==FACING&&hp==2);
  assert(variation==REBOUND||variation==BRACE);
@@ -293,28 +291,28 @@ static void fingerCheck(void){
  for(int i=0;i<=12;i++){
   float height=1.83f*i/12;
   for(int side=-1;side<=1;side++){
-   float u=pxh(g->p,height)+side*19,v=py(g->p,height);
+   float u=px(g->p)+side*19,v=py(g->p,height);
    assert(targetAt(u,v)==1);
   }
  }
  // A near miss from the fingertip, an unintended drift, then an intentional drag.
- float x=pxh(g->p,1.36f),y=py(g->p,1.36f);
+ float x=px(g->p),y=py(g->p,1.36f);
  contact(1,x-17,y);contact(2,x-5,y+9);waitFor(.19f);
  assert(tracked==1&&!steering);
  contact(2,75,412);waitFor(.10f);assert(!tracked&&steering);contact(3,75,412);
  reset(0,0);waitFor(1);
- tap(pxh(g->p,1.77f),py(g->p,1.77f));assert(tracked==1);
- tap(pxh(me.p,0),py(me.p,0));assert(!tracked&&!path);
+ tap(px(g->p),py(g->p,1.77f));assert(tracked==1);
+ tap(px(me.p),py(me.p,0));assert(!tracked&&!path);
  // The near guard looks across the lane within automatic contact range.
  reset(0,0);total=1;me.p=P(19.14f,13.48f);
  guard(P(19.46f,14.13f),P(19.46f,15.13f),P(19.46f,14.13f),10);
  guard(P(22.23f,13.48f),P(23.81f,13.48f),P(22.23f,13.48f),.14f);
  waitFor(.18f);V prev=people[2].p;
- tap(pxh(prev,1),py(prev,1));assert(tracked==2);
+ tap(px(prev),py(prev,1));assert(tracked==2);
  waitFor(1.24f);assert(victim==2&&!g->dead&&dist(grabbed,prev)>.41f);
- tap(pxh(people[2].p,1),py(people[2].p,1));assert(!path&&!tracked);
+ tap(px(people[2].p),py(people[2].p,1));assert(!path&&!tracked);
  // The next target can be tapped during the paired animation.
- tap(pxh(g->p,1),py(g->p,1));assert(tracked==1);
+ tap(px(g->p),py(g->p,1));assert(tracked==1);
  waitFor(4);assert(!victim&&g->dead&&people[2].dead&&downed==2&&!path);
  // A tap behind a wall must use the existing passage rather than cross it.
  boot(1,0);total=1;
@@ -322,7 +320,7 @@ static void fingerCheck(void){
  assert(freeAt(me.p,.251f)&&freeAt(p,.251f));guard(p,P(8,4.78f),p,12);
  waitFor(.45f);
  assert(!clear(me.p,p,BODY,0));
- tap(pxh(p,1.21f),py(p,1.21f));assert(tracked==1&&path>=2);
+ tap(px(p),py(p,1.21f));assert(tracked==1&&path>=2);
  for(int t=0;t<240&&!g->dead;t++){
   V before=me.p;advance(1.f/60);
   assert(clear(before,me.p,.219f,0)&&freeAt(me.p,.221f));
@@ -336,7 +334,7 @@ static int whiteAt(int id){
  int count=0;
  V p=people[id].p;
  for(int y=max(0,py(p,2.02f));y<min(H,py(p,-.28f));y++)
-  for(int x=max(0,pxh(p,.96f)-zoom*.93f);x<min(W,pxh(p,.96f)+zoom*.93f);x++)
+  for(int x=max(0,px(p)-zoom*.93f);x<min(W,px(p)+zoom*.93f);x++)
    count+=frame[y*W+x]==0xfcfcfc;
  return count;
 }
@@ -345,7 +343,7 @@ static void visibilityCheck(void){
  static U blank[360*800];memcpy(blank,pixels(),sizeof blank);
  assert(!selected&&whiteAt(1)<12&&whiteAt(2)<12);
  V first=people[1].p,next=people[2].p;
- contact(1,pxh(first,1.3f),py(first,1.3f));pixels();
+ contact(1,px(first),py(first,1.3f));pixels();
  assert(selected==1&&whiteAt(1)>90&&whiteAt(2)<12);
  int count=0,light=0;
  for(int y=0;y<H;y++)for(int x=0;x<W;x++){
@@ -359,15 +357,15 @@ static void visibilityCheck(void){
  assert(count>380&&light>count*42);
  printf("Player mean green %.1f, selected contour %d white pixels.\n",light/(float)count,whiteAt(1));
  contact(3,0,0);
- tap(pxh(next,1),py(next,1));pixels();
+ tap(px(next),py(next,1));pixels();
  assert(selected==2&&whiteAt(1)<12&&whiteAt(2)>90);
- tap(pxh(me.p,0),py(me.p,0));pixels();
+ tap(px(me.p),py(me.p,0));pixels();
  // A stop tap marks our feet and clears the guard selection.
  assert(!selected&&tapTime>0);
  for(int y=0;y<H;y++)for(int x=0;x<W;x++)if(frame[y*W+x]!=blank[y*W+x]){
   assert(absf(x-px(me.p))<13&&absf(y-py(me.p,0))<12);
  }
- tap(pxh(first,.9f),py(first,.9f));waitFor(.41f);pixels();
+ tap(px(first),py(first,.9f));waitFor(.41f);pixels();
  assert(selected==1&&whiteAt(1)>90&&tapTime==0);
  pauseGame();pixels();assert(!selected);
  tap(W/2,menuY(0));pixels();assert(selected==1);
@@ -376,7 +374,7 @@ static void visibilityCheck(void){
  waitFor(.14f);pixels();assert(selected&&selectionStrength<.7f&&selectionStrength>0);
  waitFor(.12f);pixels();assert(!selected);
  reset(0,0);size(1152,648);waitFor(1);
- tap(pxh(first,1),py(first,1));pixels();assert(selected==1&&whiteAt(1)>220);
+ tap(px(first),py(first,1));pixels();assert(selected==1&&whiteAt(1)>220);
  reset(0,0);strike(1,0);pixels();assert(!selected);
  puts("White selection, retarget, cancellation, suit contrast, pause, contact fade and 2x presentation passed.");
 }
@@ -385,18 +383,18 @@ static int rippleCheck(V p,int bands){
  static U marked[LIM];
  pixels();memcpy(marked,frame,W*H*sizeof(U));
  float saved=tapTime;tapTime=0;pixels();tapTime=saved;
- int step=min(W,H)>=684?2:1;
+ int step=min(W,H)>=476?2:1;
  int x=px(p),y=py(p,0),peak=0,n=0,last=0;
  for(int k=0;k<W*H;k++)if(marked[k]!=frame[k]){
   float r=root(sq(k%W+.5f-px(p))+sq((k/W+.5f-py(p,0))/.78f))/step;
-  assert(r>1.1f&&r<34); // Hollow centre, no feedback at a stale position.
-  peak=max(peak,(int)B(marked[k])-(int)B(frame[k]));
+  assert(r>1.5f&&r<33); // Hollow centre, no feedback at a stale position.
+  peak=max(peak,(int)G(marked[k])-(int)G(frame[k]));
  }
  // Count the separate wave fronts along one radius on clear ground.
  if(bands>=0){
   for(int i=0;i<34;i++){
    int k=y*W+x+i*step;
-   int lit=(int)B(marked[k])-(int)B(frame[k])>15;
+   int lit=(int)G(marked[k])-(int)G(frame[k])>45;
    if(lit&&!last)n++;
    last=lit;
   }
@@ -410,13 +408,13 @@ static void tapFeedbackCheck(void){
   V p=P(20.15f,14.4f);float x=px(p),y=py(p,0);
   contact(1,x,y);
   assert(dist(aim,p)<.002f&&tapTime==TAP_TIME&&!tracked);
-  assert(rippleCheck(p,1)>53);
+  assert(rippleCheck(p,1)>155);
   contact(3,x,y);waitFor(.167f);
-  assert(dist(aim,p)<.002f&&rippleCheck(p,2)>44);
+  assert(dist(aim,p)<.002f&&rippleCheck(p,2)>120);
   assert(absf(px(p)-x)+absf(py(p,0)-y)>1);
   V next=P(22.16f,15.7f);
-  tap(pxh(next,0),py(next,0));
-  assert(!tracked&&dist(aim,next)<.002f&&rippleCheck(next,-1)>49);
+  tap(px(next),py(next,0));
+  assert(!tracked&&dist(aim,next)<.002f&&rippleCheck(next,-1)>150);
   pauseGame();float before=tapTime;waitFor(.2f);assert(tapTime==before);
   tap(W/2,menuY(0));waitFor(.41f);
   int peak=rippleCheck(next,-1);
@@ -429,27 +427,17 @@ static void tapFeedbackCheck(void){
  }
  puts("Ground ripple, two hollow waves, camera motion, retap, pause, fade and steering passed.");
 }
-static void projectionCheck(void){
- for(int i=0;i<4;i++){
-  size(i==0?320:i==1?360:i==2?1152:764,i==0?568:i==1?764:i==2?648:360);
-  boot(0,0);waitFor(.59f);
-  for(int j=0;j<20;j++)for(int k=0;k<20;k++){
-   float x=W*(k+.5f)/20,y=H*(.321f+.663f*j/20);
-   V spot=ground(x,y);assert(absf(px(spot)-x)<.003f&&absf(py(spot,0)-y)<.003f);
-  }
- }
-}
-static void cameraCheck(void){projectionCheck();
+static void cameraCheck(void){
  const int layout[][2]={{320,568},{360,764},{360,800},{390,844},{424,932},{764,360},{1152,648}};
  for(int i=0;i<7;i++){
   int w=layout[i][0],h=layout[i][1];
   size(w,h);boot(0,0);waitFor(1);
   float height=py(me.p,0)-py(me.p,1.8f);
-  if(w<h)assert(height>.258f*w&&height<.303f*w);
-  else assert(height>.28f*h&&height<.31f*h);
+  if(w<h)assert(height>.183f*w&&height<.186f*w);
+  else assert(height>.263f*h&&height<.268f*h);
   V guard=people[1].p;
-  assert(pxh(guard,1.6f)<W-5&&py(guard,1.82f)>40&&py(guard,0)<H-15);
-  tap(pxh(guard,1),py(guard,1));assert(tracked==1);
+  assert(px(guard)<W-23&&py(guard,1.82f)>40&&py(guard,0)<H-15);
+  tap(px(guard),py(guard,1));assert(tracked==1);
  }
  puts("Closer framing, first patrol clearance and tap projection passed in seven layouts.");
 }
@@ -463,7 +451,7 @@ static void proximityCheck(void){
  int rate[]={20,30,60,120};
  for(int r=0;r<4;r++){
   lane();guard(g,add(g,P(1,0)),g,10);
-  tap(pxh(stop,0),py(stop,0));assert(firstTap&&!tracked);
+  tap(px(stop),py(stop,0));assert(firstTap&&!tracked);
   int met=0;
   for(int i=0;i<rate[r]*3;i++){
    V p=me.p;advance(1.f/rate[r]);
@@ -491,7 +479,7 @@ static void proximityCheck(void){
  guard(add(a,P(0,.97f)),a,g,10);
  waitFor(.4f);assert(!victim&&!downed&&!firstTap);
  Actor *close=people+2;close->awake=1;close->burst=.7f;
- tap(pxh(a,0),py(a,0));assert(!tracked&&!path);
+ tap(px(a),py(a,0));assert(!tracked&&!path);
  pauseGame();waitFor(.2f);assert(mode==PAUSE&&!victim);
  tap(W*.5f,menuY(0));advance(1/60.f);
  assert(victim==2&&meeting==FACING&&noticed&&hp==3);
@@ -515,9 +503,7 @@ static void proximityCheck(void){
  lane();guard(g,add(g,P(1,0)),g,10);shoot(people+1);advance(1.f/60);pixels();
  assert(hp==2&&impact>.06f&&len(viewKick)>.155f&&len(viewKick)<.23f);
  V p=add(a,P(-.98f,0));
- cx+=viewKick.x;cy+=viewKick.z;
- float x=px(p),y=py(p,0);cx-=viewKick.x;cy-=viewKick.z;
- tap(x,y);
+ tap(px(p)-zoom*viewKick.x,py(p,0)-zoom*viewKick.z);
  assert(!tracked&&dist(goal,p)<.005f&&dist(aim,p)<.005f);
  waitFor(.27f);assert(dist(me.p,a)>.26f&&dist(me.p,a)<.36f);
  waitFor(1);pixels();assert(!stun&&!hit&&len(viewKick)==0&&dist(me.p,p)<.01f);

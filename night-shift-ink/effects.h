@@ -1,5 +1,5 @@
 // Short-lived ballistic droplets and the small pools left at contact points.
-enum {DROP,STAIN,DUST};
+enum {DROP,STAIN};
 typedef struct {Vec p,v,size;float age,turn;U c;int type;} Fragment;
 #define CAP 272
 static Fragment bits[CAP];static int cursor;

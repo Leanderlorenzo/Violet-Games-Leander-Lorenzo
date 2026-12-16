@@ -26,7 +26,7 @@ static void deck(void){
  desk(1.94,9.05,2.28,1);crate(5.12,7.41,1.24,1.12,1.21,1);
  hwall(12,0,2.03);hwall(12,4.29,8.13);vwall(8.13,12,15.14);
  drums(5.11,13,3);antenna(1.1,16.66);pipes(0,17.59,2.1,10.3);
-
+ for(int j=0;j<15;j++)box(9.6+j*.84,.006,12.8,.54,.01,.052,0xc8ab66);
 }
 static void offices(void){
  // North and south office suites feed a divided gallery. The centre
@@ -52,7 +52,7 @@ static void offices(void){
  desk(15.56,10.9,2.74,1);seat(16.37,15,3.29,0x695047,-1);
  desk(21.25,14.3,2.63,2);shelf(25.86,15.28,4,1);
  shelf(30,5.58,3,0);plant(31,14.82,.87,0);
-
+ for(int j=0;j<15;j++)box(j*2+1,.005,8.18,1.98,.003,1.98,0x554539);
 }
 static void freight(void){
  // West dispatch office and three storerooms. A narrow covered north
@@ -79,7 +79,10 @@ static void freight(void){
  }
  crate(2.39,14.81,3.26,2.6,1.74,1);
  desk(25.62,20.17,2.91,1);rack(21.84,20.99,2);
-
+ for(int j=0;j<21;j++)for(int k=0;k<2;k++){
+  box(18.64+k*2.39,.005,.58+j,.097,.01,.53,0xb59048);
+  box(j+1,.005,15.03+k*2.26,.56,.01,.091,0xb59048);
+ }
 }
 static void pumps(void){
  // An eastern pipe chase and western service stair wrap the pump hall.
@@ -100,7 +103,7 @@ static void pumps(void){
  tank(17.86,10.19,1.26);tank(17.86,15.34,1.28);motor(18.08,1.65,2.46,1.74);
  tank(26.14,9.13,1.03);rack(22.52,5.96,2);crate(26.47,16.69,1.29,1.87,1,1);
  rack(6.68,20.72,3);drums(22.61,20.48,4);
-
+ for(int j=0;j<86;j++)box(13.10,.006,13.53+.023*j,4.31,.025,.016,0x33373b);
 }
 static void command(void){
  // Staggered security vestibules, back offices, and a double entry
@@ -120,14 +123,17 @@ static void command(void){
  desk(28.61,6.52,2.04,1);desk(26.78,16.99,2.47,1);
  office(16.14,13.71,2);desk(3.21,1.03,3.12,1);desk(6.41,1.03,3.12,1);
  rug(4.58,3.83,6.61,4.3);
- block(4.91,4.47,2.21,1.37,0); exitPt=P(3.36f,2.57f);
+ block(4.91,4.47,2.21,1.37,0);drum(4.91,0,4.47,.56,.9,IRON);
+ box(4.91,.88,4.47,2.23,.162,1.39,0x757a79);box(4.91,1.042,4.47,2.08,.019,1.24,0x355155);
+ for(int j=0;j<25;j++)box(ran(4.01,5.79),1.063,ran(4,4.92),.123,ran(.06,.23),.091,0x8a9694);
+ exitPt=P(3.36f,2.57f);
 }
 static void build(int floor){
  static const int sizes[][2]={{26,18},{32,16},{28,22},{28,22},{30,18}};
  spanX=sizes[floor][0];spanZ=sizes[floor][1];
- level=floor;nr=countDoors=0;
+ level=floor;baking=1;stride=MW;rows=MH;scale=SC;ox=MX;oy=MY;nr=countDoors=0;
  rng=43053+floor;
-
+ memset(roof,0,sizeof roof);memset(scene,0,sizeof scene);memset(alt,0,sizeof alt);
  underlay();
  cabinX[0]=floor?(floor%2?2.55f:25.45f):-90;
  cabinX[1]=floor==LAST?-90:floor%2?25.45f:2.55f;
@@ -135,5 +141,5 @@ static void build(int floor){
  entryPoint=P(cabinX[0],3.31f);exitPt=P(cabinX[1],3.28f);
  spawn=floor?entryPoint:P(21.3f,16.86f);
  switch(floor){case 0:deck();break;case 1:offices();break;case 2:freight();break;case 3:pumps();break;default:command();}
- sculpt();
+ illuminate();baking=0;
 }

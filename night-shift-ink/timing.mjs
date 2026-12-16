@@ -13,7 +13,7 @@ const surface={
 }
 const context={
  innerWidth:1280,innerHeight:720,atob,
- performance:{now(){clock+=frames<36?39:9;return clock}},
+ performance:{now(){clock+=frames<120?39:9;return clock}},
  localStorage:{getItem(){return null},setItem(){}},
  document:{hidden:false,addEventListener(){},querySelector(){return surface},getElementById(){return {remove(){}}}},
  requestAnimationFrame(fn){next=fn},addEventListener(name,fn){inputs[name]=fn},
@@ -21,9 +21,9 @@ const context={
 }
 await vm.runInNewContext(html.split('<script>')[1].split('</script>')[0],context)
 let wall=0;const advance=(n)=>{for(let i=0;i<n;i++)next((wall++)*50)}
-advance(17);assert.equal(surface.width,1152)
+advance(59);assert.equal(surface.width,1152)
 advance(2);assert.equal(surface.width,991)
-advance(18);assert.equal(surface.width,852)
+advance(60);assert.equal(surface.width,852)
 advance(65);assert.equal(surface.width,852)
 let contact={button:0,pointerId:8,clientX:1240,clientY:34,preventDefault(){}}
 inputs.pointerdown(contact);inputs.pointerup(contact)

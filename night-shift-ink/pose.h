@@ -314,9 +314,8 @@ static void perform(Actor*g,int id){
   lampsAt[id]=off(off(q->hand,AY,.033f),q->lampDir,.22f);
  }
 }
-#include "wardrobe.h"
 static void drawPerformer(Actor*g,int id){
- V pos=g->p;float x=pxh(pos,1),y=py(pos,1);
+ V pos=g->p;float x=px(pos),y=py(pos,1);
  if(x<-zoom*2||x>W+zoom*2||y<-zoom*2||y>H+zoom*2)return;
  sampleW=W;sampleH=H;occluded=!g->dead&&mode!=UP;who=id;
  int kind=g->kind,player=!id,guard=kind==1,held=victim&&id==victim,attack=victim&&player;
@@ -326,7 +325,41 @@ static void drawPerformer(Actor*g,int id){
  AX=chest.x;AY=chest.y;AZ=chest.z;base=hips.p;
  Vec ahead=lift(dir(g->ang),0),side=lift(perp(dir(g->ang)),0),up=Q(0,1,0);
  float hold=q->hold,draw=q->draw,kick=q->kick,land=q->land,run=q->run;
- wardrobe(g,id,q);
+ pigment[0]=player?0xb4b2ac:guard?(id%2?0x8a8870:0x7a8084):0xd6b788;
+ pigment[1]=kind==2?0xdaa882:guard?0xd29873:0xf8b284;
+ pigment[2]=kind==2?0x9a8b76:guard?0x32271f:0x37271c;
+ pigment[3]=kind==2?0xb78464:0x28221e;
+ pigment[4]=0x39312b;
+ pigment[5]=player?0x818190:guard?0x575546:0x665443;
+ pigment[6]=guard?0x424034:0xffefda;
+ pigment[7]=guard?0x38332b:0xf52f19;
+ pigment[8]=guard?0x524f43:kind==2?0xb49469:0x736676;
+ lightActor(g,id,land);
+ flashRed=player?kick*.48f:held?.57f*sat(g->hit*7):0;
+ if(guard&&g->awake)flashRed=.044f+.31f*sat((g->hit-.075f)*10);
+ castShadows(g);
+ if(guard){SKIN(uniform);}else{SKIN(jacket);}
+ SKIN(face);SKIN(hands);SKIN(hair);SKIN(shoes);
+ gloss=6;
+ if(guard){
+  Joint head=bones[2];
+  oval(map(head,Q(0,.188f,.029f)),head.y,head.x,.105f,.094f,.128f,0x434436);
+  oval(map(head,Q(0,.174f,.151f)),head.y,head.x,.021f,.019f,.006f,0xbb985b);
+  oval(map(head,Q(0,.158f,.142f)),head.y,head.x,.098f,.012f,.093f,0x4a4434);
+  // Webbing follows the chest while the utility belt follows the pelvis.
+  Ring belt[]={{map(hips,Q(0,.055f,.011f)),.185f,.131f,0x1e1915},
+   {map(hips,Q(0,.067f,.011f)),.19f,.134f,0x363128},
+   {map(hips,Q(0,.113f,.009f)),.187f,.133f,0x312e27}};
+  LOFT(belt,hips.x,14);
+  oval(map(hips,Q(0,.088f,.139f)),hips.y,hips.x,.042f,.029f,.011f,0x967b52);
+  for(int j=-1;j<=1;j+=2){
+   oval(map(chest,Q(j*.143f,.306f,.023f)),chest.y,chest.x,.057f,.02f,.063f,0x4a4331);
+   oval(map(chest,Q(j*.088f,.141f,.169f)),chest.y,chest.x,.055f,.057f,.021f,0x504c3d);
+   taper(map(chest,Q(j*.129f,.318f,.026f)),map(chest,Q(j*.131f,.17f,-.083f)),.022f,.028f,0x2a281e);
+   taper(map(chest,Q(j*.129f,.318f,.026f)),map(chest,Q(j*.113f,.152f,.155f)),.025f,.032f,0x3d392b);
+   oval(map(hips,Q(j*.162f,.102f,0)),hips.y,hips.x,.056f,.079f,.068f,0x232020);
+  }
+ }
  int j=1;
  Vec knuckle=vm(bones[12].y,-1),hand=off(bones[12].p,knuckle,.337f);
   if(player&&j==1){

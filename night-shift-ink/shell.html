@@ -8,7 +8,7 @@ html,body{margin:0;background:#080608;color:#dedbd4;overflow:hidden}
 body{position:fixed;inset:0;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);display:grid;place-items:center}
 canvas{image-rendering:auto;display:block;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);outline:none}
 </style></head>
-<body><div id="boot"></div><canvas aria-label="Night Shift. Ink edition. You wear a light raincoat and red tie over a dark suit. Tap the floor to move. Close encounters trigger automatically. Tap a guard to follow them and give them priority. Two white rings ripple out from a floor tap and fade. A white outline marks the selected guard. The top counter shows total kills and kills left to unlock the lift. Each lift requires two kills on its floor. On the last floor find the director. Pause at the top right." tabindex="0"></canvas>
+<body><div id="boot"></div><canvas aria-label="Night Shift. Ink edition. You wear the brighter gray suit with a red tie. Tap the floor to move. Close encounters trigger automatically. Tap a guard to follow them and give them priority. Two white rings ripple out from a floor tap and fade. A white outline marks the selected guard. The top counter shows total kills and kills left to unlock the lift. Each lift requires two kills on its floor. On the last floor find the director. Pause at the top right." tabindex="0"></canvas>
 <script>
 /* Credits
 __LICENSE__
@@ -31,7 +31,7 @@ __LICENSE__
    detail=1;windowCost=windowCount=0;
   }
   const short=Math.min(a,b);
-  ratio=Math.min((a<b?720:1152)/a,(a<b?1152:720)/b,Math.max(1,515/short))*detail;
+  ratio=Math.min((a<b?720:1152)/a,(a<b?1152:720)/b,Math.max(1,465/short))*detail;
   w=Math.round(a*ratio);h=Math.round(b*ratio);
   c.width=w;c.height=h;
   c.style.width=a+'px';c.style.height=b+'px';
@@ -81,7 +81,7 @@ __LICENSE__
     if(game.status(0)===0){
      windowCost+=Math.min(42,performance.now()-paintStart);
      windowCount++;
-     if(windowCount>=18&&id==null){
+     if(windowCount>=60&&id==null){
       const side=Math.min(w,h);
       if(windowCost/windowCount>32&&side>476){
        detail*=Math.max(.86,476/side)

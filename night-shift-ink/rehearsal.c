@@ -62,29 +62,16 @@ static void levelRun(int l){
   if(g){if(people[g].dead)continue;p=people[g].p;}
   // If a long corridor extends beyond the closer view, walk partway
   // along it first. Every input in this replay must be a visible tap.
-  float h=g?.887f:0;
-  for(int k=0;k<9&&(pxh(p,h)<7||pxh(p,h)>W-7||py(p,h)>H-7);k++){
-   V mid=lerp2(me.p,p,.62f);
-   if(l==4&&i==11)mid=P(3.84f,11.28f);
-   for(int j=0;j<8&&(px(mid)<7||px(mid)>W-7||py(mid,0)>H-7);j++)mid=lerp2(me.p,mid,.74f);
-   tapAt(px(mid),py(mid,0));
-   waitFrames(25);
-   while(victim&&mode==RUN)frameStep();
-   if(mode!=RUN)break;
-   if(g)p=people[g].p;
+  if(!g&&(px(p)<2||px(p)>W-2||py(p,0)>H-2)){
+   V mid=lerp2(me.p,p,.56f);
+   tapAt(px(mid),py(mid,.012f));
+   waitFrames(14);
   }
-  if(mode!=RUN)break;
   fprintf(stderr,"L%d.%d me%.2f,%.2f hp%d alerts%d down%d ",l,i,me.p.x,me.p.z,hp,alarms,downed);
-  tapAt(pxh(p,h),py(p,h));
+  tapAt(px(p),py(p,g?.86f:.012f));
   int last=0;
   do{frameStep();last++;}while(mode==RUN&&(victim||tracked||path)&&last<440);
   assert(last<440);
- }
- // A guard may cross the threshold while the player taps the lift.
- if(l<4&&mode==RUN&&liftReady()){
-  waitFrames(15);
-  tapAt(px(exitPt),py(exitPt,0));
-  for(int j=0;j<220&&mode==RUN;j++)frameStep();
  }
  fprintf(stderr,"Completed L%d at %d mode%d hp%d alerts%d down%d\n",l,frameNo,mode,hp,alarms,downed);
  if(l<4){

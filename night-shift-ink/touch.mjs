@@ -30,18 +30,10 @@ async function check(w,h,safeTop,safeBottom,safeSides,hz,cost,turn){
  frame(1)
  const {width:a,height:b}=c.getBoundingClientRect()
  assert.equal(a<b,w<h)
- assert.ok(drawn>=19&&drawn<=21,"20 fps ink cadence "+drawn)
+ assert.ok(drawn>=19&&drawn<=21,"Ink frame rate "+drawn)
  // First walk to open floor near the first patrol, without selecting it.
  // The ground tap sits outside the guard hit area in both layouts.
- // Transform test points through the pitched lens, for an ordinary
- // floor tap and a centre-of-mass tap one second after loading.
- const lens=1.08*(a<b?Math.min(a/7.08,b/9.23):Math.min(a/10.3,b/8.3))
- const point=(dx,dz,h)=>{
-  const depth=.424264*(dx+dz)+.649
-  const f=lens/(1-(depth+h*.45)*lens/(b*.405))
-  return [a/2+f*(.707107*(dx-dz)-(a<b?1.848:0)),b*.615+f*(depth-h*.8)]
- }
- const [nearX,nearY]=point(1.43,-3.2,0)
+ const nearX=a/2+(a<b?.298*a:.568*b),nearY=b/2+(a<b?.386*a:.168*b)
  pointer('pointerdown',nearX,nearY)
  pointer('pointerup',nearX,nearY)
  assert.equal(g.status(10),0,'this must be an ordinary movement order')
@@ -51,7 +43,7 @@ async function check(w,h,safeTop,safeBottom,safeSides,hz,cost,turn){
  assert.equal(g.status(4),1,'ground-only takedown')
  assert.equal(g.status(12),1)
  g.boot(0,0);g.restore(0,0,0);frame(1)
- const [x,y]=point(2.56,-3.38,.88)
+ const x=a/2+(a<b?.410*a:.784*b),y=b/2+(a<b?.345*a:.094*b)
  pointer('pointerdown',x-9,y+4)
  assert.equal(g.status(10),1,'tap should select first moving guard')
  pointer('pointermove',x-1,y-4)

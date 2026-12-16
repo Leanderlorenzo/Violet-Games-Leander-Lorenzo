@@ -4,8 +4,8 @@
 #define RED 0xff6139
 #define GOLD 0xffcf62
 #define INK 0x070609
-static int small(void){return H<476||W<502;}
-static int grid(void){return H>=476&&W>=502?2:1;}
+static int small(void){return H<476||W<660;}
+static int grid(void){return H>=476&&W>=560?2:1;}
 #ifdef PHONE
 static int landscape;
 static void orientPhone(int wide);
@@ -42,9 +42,6 @@ static void label(int x,int y,int s,const char*t,U c,int centre){
  if(centre)x-=width(s,t)/2;
  int q=grid();x-=x%q;y-=7*s/2;y-=y%q;
  int d=max(1,(s+1)/2);
- if(mode==RUN){
-  for(int sign=-1;sign<=1;sign+=2){printAt(x+sign*d,y,s,t,INK);printAt(x,y+sign*d,s,t,INK);}
- }
  printAt(x+d,y+d*2,s,t,INK);
  printAt(x,y,s,t,c);
 }
@@ -54,13 +51,13 @@ static void label(int x,int y,int s,const char*t,U c,int centre){
 static void beacon(void){
  if(mark)return;
  V p=P(exitPt.x,2.26f);
- int x=pxh(p,1.8f),y=py(p,2.87f),s=grid();
+ int x=px(p),y=py(p,2.87f),s=grid();
  int pad=34*s+11;
  int u=clamp(x,pad,W-pad);
  // A marker projected onto the top edge must clear both the count and pause.
  int line=small()?18:28;
  int top=line+((__builtin_abs(u-W/2)<121*s||u>W-55*s-28)?19*s:0);
- int v=clamp(y-11*s,top,H-16*s);
+ int v=clamp(y,top,H-16*s);
  const char*a=x<pad?"<":x>W-pad?">":y<top?"^":y>H-16*s?"_":0;
  U ink=liftReady()?GOLD:DIM;
  if(a)label(u+(a[0]=='>'?1:-1)*(width(s,"LIFT")/2+8*s),v,s,a,ink,1);
