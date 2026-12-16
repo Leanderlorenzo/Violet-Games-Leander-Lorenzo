@@ -295,7 +295,7 @@ export function setup(canvas) {
   }
   resize()
   addEventListener('resize', resize)
-  function draw(x, z, t, hit) {
+  function draw(x, z, t, hit, dial) {
     uni.time.value = t
     post.uniforms.impact.value = hit
     const sx = round(x * 12) / 12,
@@ -310,6 +310,12 @@ export function setup(canvas) {
     scene.overrideMaterial = null
     renderer.setRenderTarget(frame)
     renderer.render(scene, camera)
+    if (dial) {
+      // Keep the metalwork in the same ink and grain pass as the convoy.
+      renderer.autoClear = false
+      dial.render(renderer)
+      renderer.autoClear = true
+    }
     renderer.setRenderTarget(null)
     renderer.render(postScene, postCam)
   }

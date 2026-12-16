@@ -118,35 +118,6 @@ for ch in string.ascii_uppercase+string.digits+".-/'&?":
     advance=522 if ch.isnumeric() else width+47
     lines=[[(x-xmin+(advance-width)//2,y) for x,y in simplify(line,2.6)] for line in contours]
     add('uni%04X'%ord(ch),lines,advance,ch)
-# Five separate impressions of a single heavy, clipped star. In the TTF only.
-# Reuse the headline's cap grid and edge treatment, leaving 3D street type alone.
-stamp=[(17,0),(20,0),(24,13),(36,13),(37,16),(27,25),(31,39),
-       (29,42),(18,33),(7,42),(5,40),(9,25),(0,16),(0,13),(13,13)]
-for number in range(5):
-    rng=random.Random('pacific'+str(number))
-    name='stamp'+str(number)
-    edge=[]
-    for j,((x,y),(u,v)) in enumerate(zip(stamp,stamp[1:]+stamp[:1])):
-        edge.append((x+rng.uniform(-.84,.84),y+rng.uniform(-.84,.84)))
-        # Irregular bites along the outline stay visible when downsampled.
-        if j in [(number+k)%len(stamp) for k in (1,5,8,12)] and math.dist((x,y),(u,v))>9:
-            t=rng.uniform(.34,.68)
-            a,b=x+(u-x)*t,y+(v-y)*t
-            dx,dy=18-a,22-b
-            edge.extend([(a-(u-x)*.125,b-(v-y)*.125),(a+dx*.28-.85,b+dy*.29-1.15),(a+(u-x)*.06,b+(v-y)*.06)])
-    # Keep the negative space off-centre, like a pull of dry ink.
-    x,y=[(12,18),(18,10),(11,16),(24,26),(14,26)][number]
-    hand(name,' '.join(f'{a} {b}' for a,b in edge),
-         f'{x+1} {y} {x+3.15} {y+.1} {x+2} {y+5.1} {x-.5} {y+8.1} {x+.5} {y+4.4} {x-1.3} {y+4.2}')
-    rng=random.Random('ragged'+str(number))
-    for k,p in enumerate(master[name][0]):
-        if k%2==0:
-            p[0]+=rng.randint(-10,10)
-            p[1]+=rng.randint(-13,13)
-    lines=[[(x+34,y) for x,y in simplify(line,2)] for line in master[name]]
-    add(name,lines,812)
-    mapping[0xe000+number]=name
-mapping[0x2605]='stamp0'
 # The two original word contours preserve the distinctive ink bridges, repeats and baseline drift.
 for word,width in [('Mulholland',5072),('Dr',1194)]:
     add(word,[simplify(line,2.15) for line in master[word]],width)

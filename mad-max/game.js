@@ -25,6 +25,7 @@ import {
 } from './core.js'
 import { vehicle, release, lineup, pose, trailer } from './fleet.js'
 import { surface, sand, level, focus } from './sand.js'
+import { gauge } from './gauge.js'
 import { clash } from './clash.js'
 import { plume } from './windtrail.js'
 import { musicReady, audioInfo, audioStart, audioUpdate, audioStop, upgrade, horn } from './audio.js'
@@ -36,12 +37,11 @@ const args = new URLSearchParams(location.search),
 const notifyHost = (data) => {
   if (inPhone) parent.postMessage(data, '*')
 }
-const goal = 1800,
+const dial = gauge($('health')),
   desert = sand(),
   dust = plume(),
   police = [],
-  slot = group(),
-  icons = []
+  slot = group()
 let hero,
   idx = max(
     0,
@@ -60,12 +60,17 @@ let mode = 'load',
   rand,
   stopped,
   hit,
-  heat,
+  integrity,
+  impactUntil,
+  impactPeak,
+  lastDamage,
+  lastRepair,
   age,
   deploy,
   serial,
   next,
-  crash = false
+  recordAtLaunch = 0,
+  savedBest = 0
 let hazard, breakAt, gap, sideStep, charge, boost, cooldown, swing, horizon, elevation, driveKick
 const heavyPack = ['mack', 'blitz', 'digger', 'rhino', 'doof', 'carrier']
 let input = null,
@@ -104,16 +109,44 @@ for (const name of [
     },
   })
 }
-const combat = clash(player, police)
-for (let j = 0; j < 5; j++) {
-  let e = document.createElement('span')
-  e.textContent = String.fromCharCode(0xe000 + j)
-  icons.push(e)
-  $('wanted').append(e)
+// A single glancing contact can touch cab, wheels and trailer over multiple
+// physics ticks. Charge only the hardest part of each short burst.
+function wear(amount) {
+  if (time >= impactUntil) {
+    impactPeak = 0
+    impactUntil = time + 0.43
+  }
+  const cost = max(0, amount - impactPeak)
+  if (!cost) return
+  impactPeak += cost
+  integrity = max(0, integrity - cost)
+  lastDamage = time
+}
+const combat = clash(player, police, wear)
+const health = () => integrity * clamp(1 - stopped / 2.12)
+const scoreKey = 'madmax.convoy.distance'
+function loadBest(value) {
+  if (!Number.isFinite(value) || value < 0 || value >= 1e8) return
+  savedBest = max(savedBest, floor(value))
+  best = max(best, savedBest)
+  recordAtLaunch = max(recordAtLaunch, savedBest)
+  label('best', best ? 'Best  ' + best + ' m' : '')
 }
 try {
-  best = Number(localStorage.getItem('madmax.convoy.distance')) || 0
+  loadBest(Number(localStorage.getItem(scoreKey)))
 } catch {}
+function saveBest(flush = false) {
+  best = max(best, floor(distance))
+  if (savedBest >= best || (!flush && best - savedBest < 25)) return
+  try {
+    const other = Number(localStorage.getItem(scoreKey))
+    if (other > best && other < 1e8) loadBest(other)
+    else localStorage.setItem(scoreKey, String(best))
+  } catch {}
+  savedBest = best
+  notifyHost({ type: 'violet:mulholland-score', best })
+}
+
 const pool = [
   'peace',
   'pole',
@@ -202,7 +235,10 @@ function reset() {
   gap = 0
   sideStep = 0
   rand = rng(2718)
-  heat = 30
+  integrity = 1
+  impactUntil = impactPeak = 0
+  lastDamage = lastRepair = -10
+  dial.reset()
   speed = 14.5
   deploy = 2.19
   stats = {
@@ -213,7 +249,7 @@ function reset() {
     flips: 0,
     reinforcements: 0,
     dodged: 0,
-    stars: 1,
+    pressure: 1,
     shots: 0,
     received: 0,
     hits: 0,
@@ -237,7 +273,8 @@ function reset() {
   $('sky').textContent = night ? 'Night run' : 'Day run'
   $('vehicle').textContent = lineup[idx][1]
   $('intro').className = 'on'
-  $('hud').className = $('end').className = $('wanted').className = ''
+  $('hud').className = $('end').className = ''
+  label('best', best ? 'Best  ' + best + ' m' : '')
   uni.brake.value = 0
   paint = true
   last = acc = 0
@@ -266,44 +303,49 @@ function begin() {
   hero.v = speed
   $('intro').className = ''
   $('hud').className = 'on'
-  $('wanted').className = 'visible'
+  recordAtLaunch = best
   display()
   wake()
 }
-function finish(won) {
+function summary(title, hint) {
+  saveBest(true)
+  $('end').className = 'on'
+  label('result', title)
+  const metres = floor(distance)
+  const personalBest = metres > recordAtLaunch && mode === 'end'
+  const detail = best > metres ? 'Best  ' + best + ' m' : lineup[idx][1]
+  const wrecks = stats.wrecks + (stats.wrecks === 1 ? ' wreck' : ' wrecks')
+  label('record', (personalBest ? 'New best  ' : '') + metres + ' m')
+  label('info', detail + '   /   ' + wrecks)
+  label('again', hint)
+}
+function finish() {
   if (mode !== 'play') return
   mode = 'end'
+  dial.update(health(), time, lastDamage, lastRepair)
+  $('health').hidden = true
   audioStop()
   clearTouch()
   finishTime = performance.now()
-  $('wanted').className = ''
   $('hud').className = ''
-  $('end').className = 'on'
-  $('result').textContent = won ? 'Escaped' : 'Engine stalled'
-  $('info').textContent =
-    lineup[idx][1] + '   /   ' + floor(distance) + ' m   /   ' + stats.wrecks + ' wrecked'
-  $('again').textContent = 'Tap to run again'
-  best = max(best, floor(distance))
-  try {
-    localStorage.setItem('madmax.convoy.distance', String(best))
-  } catch {}
-  notifyHost({ type: 'violet:mulholland-score', best })
+  summary(stopped >= 2.12 ? 'Engine stalled' : 'Wrecked', 'Tap to run again')
 }
 function pause() {
   if (mode !== 'play') return
   clearTouch()
   mode = 'paused'
+  $('health').hidden = true
   audioStop()
-  $('end').className = 'on'
-  $('result').textContent = 'Paused'
-  $('info').textContent = floor(max(0, goal - distance)) + ' m to escape'
-  $('again').textContent = 'Tap to resume'
+  $('hud').className = ''
+  summary('Paused', 'Tap to resume')
 }
 function resume() {
   if (mode !== 'paused') return
   $('end').className = ''
   audioStart()
   mode = 'play'
+  $('hud').className = 'on'
+  display()
   last = 0
   wake()
 }
@@ -376,10 +418,7 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
 document.addEventListener('contextmenu', (e) => e.preventDefault())
 function interrupt() {
   clearTouch()
-  if (mode === 'play') {
-    if (crash) finish(false)
-    else pause()
-  }
+  if (mode === 'play') pause()
   if (document.hidden || offscreen) stopClock()
 }
 document.addEventListener('visibilitychange', () => (document.hidden ? interrupt() : wake(true)))
@@ -407,8 +446,7 @@ if (inPhone)
   addEventListener('message', (e) => {
     if (e.source !== parent) return
     const data = e.data
-    if (data?.type === 'violet:mulholland-state' && Number.isFinite(data.best))
-      best = max(best, clamp(data.best, 0, 1e8))
+    if (data?.type === 'violet:mulholland-state' && Number.isFinite(data.best)) loadBest(data.best)
     if (data?.type === 'violet:mulholland-active') {
       offscreen = !data.active
       if (offscreen) interrupt()
@@ -424,6 +462,7 @@ addEventListener('keydown', (e) => {
   }
   if (inPhone && e.key === 'Escape') {
     e.preventDefault()
+    saveBest(true)
     notifyHost('violet:mulholland-exit')
     return
   }
@@ -453,6 +492,7 @@ function drivePlayer(dt) {
   steer = damp(steer, dir, dir ? 7.71 : 6.13, dt)
   let turn = (1.228 - 0.31 * heavy + (c.bike ? 0.42 : 0)) * steer * (1.13 - 0.14 * clamp(speed / 20))
   // A controlled carve stores a short burst. Commit, then let the tyres bite.
+  const wasBoosting = boost > 0
   boost = max(0, boost - dt)
   cooldown = max(0, cooldown - dt)
   if (dir && swing && swing !== dir) charge = 0
@@ -471,6 +511,11 @@ function drivePlayer(dt) {
   }
   if ((!dir && charge < 1) || stopped > 0.05 || speed < 5) charge = 0
   if (abs(steer) > 0.62 && dir) boost = max(0, boost - dt * 1.6)
+  // Finish a clean burst to recover a sliver of plating.
+  if (wasBoosting && !boost && time - lastDamage > 1.8 && speed > 22 && integrity > 0 && integrity < 1) {
+    integrity = min(1, integrity + 0.035)
+    lastRepair = time
+  }
   c.boost = ramp(0, 0.63, boost)
   driveKick = damp(driveKick, c.boost, boost ? 6.8 : 3.35, dt)
   drive += turn * dt
@@ -482,7 +527,7 @@ function drivePlayer(dt) {
     cs = cos(drive)
   let forward = c.dx * sn - c.dz * cs,
     side = c.dx * cs + c.dz * sn
-  const limit = 25.1 - 2.37 * heavy + stats.stars * 0.44 - abs(steer) * 7.33 + 10.26 * c.boost
+  const limit = 25.1 - 2.37 * heavy + stats.pressure * 0.44 - abs(steer) * 7.33 + 10.26 * c.boost
   forward += clamp((limit - forward) * 1.88, -12, 8.13 + 8.52 * c.boost) * dt
   side *= exp(-dt * (4.75 - abs(steer) * 1.79))
   if (stopped > 0.015 || sideStep > 0) {
@@ -631,7 +676,7 @@ function hunt(c, dt) {
   if (front < -92 || (front < -43 && c.passed)) return false
   if (abs(side) > 3.6 && !c.order) c.lane = side < 0 ? -1 : 1
   if (c.age >= c.next && abs(front) < 10 && !c.attack && !c.order && !gap && !hazard) {
-    c.attack = 1.61 + stats.stars * 0.089
+    c.attack = 1.61 + stats.pressure * 0.089
     c.next = c.age + 3.33 + rand() * 2.2
     c.cut = c.rank % 3 === 0 || rand() > 0.67
   }
@@ -659,7 +704,7 @@ function hunt(c, dt) {
   if (front < -7.1) desired = max(desired, flank - 0.35)
   const target = c.lane * (desired + 0.54 * sin(c.age * 2.46 + c.phase))
   const blocking = c.attack && c.cut && front > 3.85 && front < hero.L + c.L + 2.19 && abs(side) < 2.38
-  const chase = clamp(speed + (ahead - front) * 1.13, 7, c.order ? 37.6 : c.pace + 0.58 * stats.stars)
+  const chase = clamp(speed + (ahead - front) * 1.13, 7, c.order ? 37.6 : c.pace + 0.58 * stats.pressure)
   const v = blocking ? max(1, speed - 15.2) : min(chase, (c.order ? 40 : 36.5) * c.grip)
   const lateral = clamp((target - side) * 1.527, -10.3, 10.3)
   const tx = sin(c.heading) * v + cs * lateral,
@@ -675,11 +720,11 @@ function step(dt) {
   time += dt
   drivePlayer(dt)
   gap = max(0, gap - dt)
-  if (!hazard && distance > breakAt && distance < goal - 128 && police.length < 12) intercept()
-  const old = stats.stars
-  stats.stars =
+  if (!hazard && distance > breakAt && police.length < 12) intercept()
+  const old = stats.pressure
+  stats.pressure =
     1 + Number(distance > 138) + Number(distance > 338) + Number(distance > 693) + Number(distance > 1142)
-  if (old < stats.stars) upgrade(stats.stars)
+  if (old < stats.pressure) upgrade(stats.pressure)
   let bodies = [hero],
     count = 0
   if (hero.rear) bodies.push(hero.rear)
@@ -721,20 +766,20 @@ function step(dt) {
   distance += max(0, progress) * dt
   if (blocked && progress < 4) sideStep = 0.4
   stopped = blocked && progress < 3 ? stopped + dt : max(0, stopped - dt * (progress < 4 ? 0.41 : 2.37))
-  heat = combat.step(dt, time)
+  combat.step(dt, time)
   deploy -= dt
   if (
     deploy <= 0 &&
     gap <= 0 &&
     (!hazard || count < 4) &&
-    count < 5 + floor(stats.stars * 0.69) &&
+    count < 5 + floor(stats.pressure * 0.69) &&
     police.length < 11
   ) {
     join(pool[next++ % pool.length])
     deploy = 0.72 + rand() * 0.49
   }
-  if (distance >= goal) finish(true)
-  else if (stopped > 2.12) finish(false)
+  if (!health()) finish()
+  else if (distance >= savedBest + 25) saveBest()
 }
 function label(id, value) {
   if ($(id).textContent !== value) $(id).textContent = value
@@ -742,36 +787,22 @@ function label(id, value) {
 function display() {
   label('score', floor(distance) + ' M')
   label('street', lineup[idx][1])
-  label(
-    'status',
-    stopped > 0.18
-      ? 'Stalled   Turn to break free'
-      : hazard && !hazard.dead && hazard.order >= 2
-        ? 'Cutoff   Break away'
-        : charge >= 1
-          ? 'Release to boost'
-          : boost > 0.14
-            ? 'Boost'
-            : hazard && hazard.order === 1 && hazard.passed
-              ? hazard.lane === 1
-                ? 'Passing right'
-                : 'Passing left'
-              : distance > goal - 280
-                ? Math.ceil(goal - distance) + ' m to escape'
-                : time > 4.1 && time < 8 && !stats.boosts
-                  ? 'Hold drift   Release for boost'
-                  : time < 4.1
-                    ? 'Escape  ' + goal + ' m'
-                    : '',
-  )
-  if (stats.shown !== stats.stars) {
-    for (let [i, e] of icons.entries()) e.classList.toggle('lit', i < stats.stars)
-    $('wanted').setAttribute('aria-label', stats.stars + ' of 5 pursuit stars')
-    stats.shown = stats.stars
-  }
-  audioUpdate(police, time, steer, stopped, stats.stars, storm(time), hero.boost)
+  let cue = ''
+  if (stopped > 0.18) cue = 'Stalled   Turn to break free'
+  else if (hazard && !hazard.dead && hazard.order >= 2) cue = 'Cutoff   Break away'
+  else if (charge >= 1) cue = 'Release to boost'
+  else if (boost > 0.14) cue = 'Boost'
+  else if (hazard?.order === 1 && hazard.passed) cue = hazard.lane === 1 ? 'Passing right' : 'Passing left'
+  else if (time - lastRepair < 0.85) cue = 'Repaired'
+  else if (recordAtLaunch && distance > recordAtLaunch && distance < recordAtLaunch + 39) cue = 'New best'
+  else if (time < 4.1 && recordAtLaunch) cue = 'Best  ' + recordAtLaunch + ' m'
+  else if (time > 4.1 && time < 8 && !stats.boosts) cue = 'Hold drift   Release for boost'
+  label('status', cue)
+  dial.update(health(), time, lastDamage, lastRepair)
+  audioUpdate(police, time, steer, stopped, stats.pressure, storm(time), hero.boost)
 }
 function storm(t) {
+  t %= 104
   return night ? 0 : ramp(14.7, 23.3, t) * (1 - ramp(28.4, 35.64, t))
 }
 function view(dt) {
@@ -811,10 +842,11 @@ function view(dt) {
     camera.lookAt(cx, y - Math.tan(pitch) * len, cz)
   }
   uni.centre.value.set(h.x, 0, h.z)
-  const dark = night ? 1 : ramp(31.3, 39.7, time) * (1 - ramp(66, 76, time))
+  const phase = time % 104
+  const dark = night ? 1 : ramp(31.3, 39.7, phase) * (1 - ramp(66, 76, phase))
   uni.gale.value = storm(time)
   uni.twilight.value = dark
-  uni.evening.value = ramp(6, 15, time) * (1 - ramp(72, 82, time))
+  uni.evening.value = ramp(6, 15, phase) * (1 - ramp(72, 82, phase))
   let bearing = mix(2.61, -0.102, cut)
   uni.sun.value.set(sin(bearing), 0.088 + 0.039 * cut + 0.046 * sin(time * 0.139), -cos(bearing)).normalize()
   uni.stageFire.value.w = 0
@@ -838,7 +870,7 @@ function view(dt) {
   desert(h, wheels, !intro)
   dust(h, wheels.slice(1), dt, abs(steer), !intro)
   hit = combat.draw(dt, !intro)
-  draw(h.x, h.z, t, hit)
+  draw(h.x, h.z, t, hit, mode === 'play' ? dial : null)
 }
 let last = 0,
   acc = 0,
@@ -911,7 +943,10 @@ if (DEBUG) {
         charge,
         drive,
         camA,
-        health: clamp(1 - stopped / 2.12),
+        health: health(),
+        integrity,
+        stopped,
+        best: max(best, floor(distance)),
         speed,
       }
     },
@@ -929,7 +964,6 @@ if (DEBUG) {
     finish,
     camera,
     uni,
-    setRun() {},
     pause,
     resume,
     step,

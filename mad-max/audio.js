@@ -50,9 +50,9 @@ export function audioStart(hero) {
   if (hero) sfx.start(hero)
   out.gain.setTargetAtTime(0.394, ac.currentTime, 0.058)
 }
-export function audioUpdate(pack, elapsed, steer, stall, stars, weather, boost) {
+export function audioUpdate(pack, elapsed, steer, stall, pressure, weather, boost) {
   if (!ac || stopped) return
-  music(elapsed, stars, stall, false, boost)
+  music(elapsed, pressure, stall, false, boost)
   sfx.update(pack, elapsed, steer, stall, weather)
 }
 export function horn(c, side, range, urgent) {

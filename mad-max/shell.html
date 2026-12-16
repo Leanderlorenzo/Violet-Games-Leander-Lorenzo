@@ -229,6 +229,10 @@
     #vehicle {text-align:center;min-width:42cqw}
     #sky {position:absolute;top:max(2.5cqh,env(safe-area-inset-top));left:3cqw;padding:8px;font-size:min(4.54cqw,2.8cqh);letter-spacing:.055em}
     #garage {margin-top:2.6cqh;font-size:min(5cqw,3.4cqh)}
+    #best {position:absolute;top:max(2.5cqh,env(safe-area-inset-top));right:3cqw;display:grid;align-items:center;margin:0;min-height:44px;padding:8px;font-size:min(4.54cqw,2.8cqh);letter-spacing:.055em}
+    #record {font-size:clamp(16px,min(7cqw,4.4cqh),38px);letter-spacing:.05em}
+    #end #result {font-size:min(11cqw,8.8cqh);padding-inline:0}
+    #health {position:absolute;pointer-events:none;top:max(4.9cqh,calc(env(safe-area-inset-top) + 7px));width:min(54cqw,61cqh,332px);aspect-ratio:224/40;left:50%;transform:translateX(-50%)}
     #help {margin-top:1.1cqh;letter-spacing:.061em}
     #intro:not(.on) button,#end:not(.on) button {visibility:hidden}
     </style>
@@ -242,15 +246,18 @@
       <h1 aria-label="MAD MAX">MAD MAX</h1>
       <div id="select"><button type="button" id="prev" aria-label="Previous vehicle">&#8249;</button><span aria-live="polite" id="vehicle"></span><button type="button" id="next" aria-label="Next vehicle">&#8250;</button></div>
       <button type="button" id="sky" aria-label="Change start time"></button>
+      <p id="best"></p>
       <p id="help">Loading MAD MAX</p>
     </section>
-    <div id="wanted"></div>
+
+    <div id="health" role="meter" aria-label="Vehicle health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" hidden></div>
     <section id="hud">
       <div id="panel"><span id="street"></span><span id="score"></span></div>
       <div id="status"></div>
     </section>
     <section id="end" aria-live="polite">
       <h2 id="result"></h2>
+      <p id="record"></p>
       <p id="info"></p>
       <p id="again"></p>
       <button type="button" id="garage">Change vehicle</button>

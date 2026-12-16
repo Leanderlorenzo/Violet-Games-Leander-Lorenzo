@@ -16,7 +16,6 @@ const html = read('shell.html')
   .replace('/*ENGINE*/', () => js.replace(/<\/script/gi, '<\\/script'))
   .replace('@TYPEFACE@', () => fs.readFileSync('Mulholland.ttf').toString('base64'))
   .replace('LICENSES', () => read('NOTICES.txt'))
-  .replace('</style>', () => read('stars.css') + '</style>')
 
 fs.mkdirSync('dist', { recursive: true })
 fs.writeFileSync(fixture ? 'crossfire-test.html' : 'index.html', html)

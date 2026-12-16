@@ -63,7 +63,7 @@ const { chromium } = require('playwright')
       window.stats = [[], [], [], [], [], []]
       const tick = (t) => {
         const s = md.state
-        if (s.mode === 'play' && s.time > 1) stats[s.stats.stars].push(t - prev)
+        if (s.mode === 'play' && s.time > 1) stats[s.stats.pressure].push(t - prev)
         prev = t
         requestAnimationFrame(tick)
       }
@@ -93,7 +93,7 @@ const { chromium } = require('playwright')
         return [
           s.time,
           s.mode,
-          s.stats.stars,
+          s.stats.pressure,
           Math.floor(s.distance),
           s.stats.passes,
           s.stats.wrecks,

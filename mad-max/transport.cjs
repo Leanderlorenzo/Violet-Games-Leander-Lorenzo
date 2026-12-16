@@ -46,7 +46,7 @@ const assert = require('node:assert/strict')
         soundEngine.state,
         window.runningMixes,
         soundEngine.scheduled,
-        md.state.stats.stars,
+        md.state.stats.pressure,
         md.state.distance,
         soundEngine.tracks,
       ])

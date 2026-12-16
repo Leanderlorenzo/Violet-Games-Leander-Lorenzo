@@ -76,7 +76,7 @@ export function overlap(a, b) {
   const along = extent(nx, nz, ca, sa, w, a.L) - depth * 0.5
   return { nx, nz, depth, side, x: a.x + nx * along + tx * offset, z: a.z + nz * along + tz * offset }
 }
-export function clash(h, pack) {
+export function clash(h, pack, wear) {
   const fire = vehicleFire(h, pack),
     fx = pyro(h),
     strobe = strobes(h),
@@ -206,6 +206,9 @@ export function clash(h, pack) {
     const lr = Math.sign(nx * cos(A.a) + nz * sin(A.a)) || 1
     if (fresh && rider) {
       stats.collisions++
+      const weight = clamp(Math.sqrt(B.mass / A.mass), 0.8, 1.35)
+      const exposure = (a.owner ? 0.63 : 1) * (1 - 0.65 * A.boost)
+      wear((0.0025 + severity * severity * 0.027) * exposure * weight)
       if (side) stats.scrapes++
       B.hurt = 0.282
       B.stun = 0.18 + 0.394 * severity
@@ -277,6 +280,7 @@ export function clash(h, pack) {
         bodyHit(side * 0.78)
         shake = max(shake, 0.24)
         live.impactRoll = -side * 0.065
+        wear(0.007 * clamp(force / 12) * (1 - 0.65 * live.boost))
       } else {
         live.stun = live.order ? 0.03 : 0.229
         live.yawRate += side * (live.order ? 0.22 : 1.17)
@@ -375,6 +379,7 @@ export function clash(h, pack) {
           bodyHit(r.side)
           shake = max(shake, 0.15)
           stats.received++
+          wear(0.006)
           h.dx *= 0.943
           h.dz *= 0.943
         }
@@ -390,7 +395,7 @@ export function clash(h, pack) {
       h.aim += clamp(turn, -dt * 5.93, dt * 5.93)
       h.pitch = atan2(best.y + best.height * 0.7 - h.y - h.seat[1] - 0.431, max(d, 1.2))
       if (s.reply < 0 && d < 22 && !best.stun) {
-        s.reply = 1.89 + rand() * 0.71 - stats.stars * 0.194
+        s.reply = 1.89 + rand() * 0.71 - stats.pressure * 0.194
         best.kick = 1
         replySound(side, best, d)
         riposte = {

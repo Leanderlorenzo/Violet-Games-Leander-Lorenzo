@@ -49,7 +49,7 @@ const { chromium, webkit } = require('playwright')
         return [
           md.state.mode,
           md.state.distance,
-          md.state.stats.stars,
+          md.state.stats.pressure,
           md.hero.a.toFixed(2),
           Math.atan2(md.uni.sun.value.x, -md.uni.sun.value.z).toFixed(2),
         ]

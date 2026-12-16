@@ -108,7 +108,7 @@ const assert = require('node:assert/strict')
       )
       console.log(result.join(' '))
       assert(result[3] > 0 && result[5] > 0 && result[6] > 0 && result[12] < 1.65)
-      assert.equal(result[1], 1800, 'Drifting route stalled in ' + result[0])
+      assert(result[1] > 1800, 'Did not drive past the former finish in ' + result[0])
     }
     assert.deepEqual(errors, [])
   } finally {

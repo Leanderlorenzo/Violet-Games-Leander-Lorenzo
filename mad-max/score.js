@@ -319,10 +319,10 @@ export function score(ac, out) {
   hi.frequency.value = 15300
   hi.connect(amp).connect(out)
   // Additional convoy percussion is played independently of the band.
-  function drums(i, t, stars, boost) {
+  function drums(i, t, pressure, boost) {
     const q = i % 16,
       b = Math.floor(i / 16) % 8
-    const level = 0.48 + 0.086 * stars + 0.17 * boost
+    const level = 0.48 + 0.086 * pressure + 0.17 * boost
     if (q === 0 || q === 6 || q === 10 || q === 12) {
       hit('floor', t, (q === 0 ? 0.447 : 0.256) * level, 2, 0.93 + dice() * 0.026)
       if (q === 0 || q === 10) hit('kick', t, 0.315 * level)
@@ -331,7 +331,7 @@ export function score(ac, out) {
       hit('skin', t + 0.012, 0.238 * level, b % 2 ? 1 : 3, 0.886)
       hit('rail', t + 0.018, 0.063 * level, 3, 0.732)
     }
-    if (q % 2 === 0 || (stars >= 4 && b % 2))
+    if (q % 2 === 0 || (pressure >= 4 && b % 2))
       hit('chain', t, 0.057 * level, (q >> 1) % 2 ? 1 : 3, 0.913 + dice() * 0.129)
     if (b === 7 && q >= 10) hit('rack', t, 0.19 * level, (q + 1) % 4, 0.69 + q * 0.025)
     if (q === 0 && b === 0) hit('crash', t, 0.125, 3, 0.965)
