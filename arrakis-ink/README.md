@@ -8,7 +8,7 @@ Select **Begin** to play. It opens your saved hunt automatically if you have one
 
 ## Controls
 
-On a keyboard, A and D steer. W and S adjust speed. Hold Space to burrow and release it to breach. On touchscreens, drag from anywhere on the sand. Slide sideways to steer, push up to surge or pull down and release to breach. A small indicator above your thumb shows your steering while you drag. Short motions make fine corrections. The display keeps text and touch controls sharp even when the world adapts to a slower device.
+On a keyboard, A and D steer. W and S adjust speed. Hold Space to burrow and release it to breach. On touchscreens, drag from anywhere on the sand. Slide sideways to steer, push up to surge or pull down and release to breach. The white thumb control demonstrates left, right and down at the start of a hunt. Drag to take over at any time. Keep steering while you dive. A white ring fills as you charge a breach. Short motions make fine corrections. The display keeps text and touch controls sharp even when the world adapts to a slower device.
 
 Tap the pause mark in the upper right or press Escape or P. **Resume** returns you to the same moment. **Controls** shows the moves for your device. **Settings** lets you change sound, motion and sky. Escape goes back one level or resumes from the main pause screen. **New Hunt** asks for confirmation before replacing your progress.
 
