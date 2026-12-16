@@ -6,8 +6,16 @@ static void look(U sky,U ink,float dark){
  light();
  assert(skyA==sky&&sand[90]==ink&&amberLight==dark);
 }
+static void palette(int t,U sky,U mist,U shelf,U lamp){
+ setSun(t*90);light();pigments();
+ assert(skyB==sky&&fog==mist&&rock[26]==shelf&&sun==lamp);
+}
 int main(void){
  boot(0,0,0);
+ // Guard the three reference palettes separately from cycle timing.
+ palette(32,0x7b2208,0x80280e,0x220907,0xbd571f);
+ palette(65,0xca600b,0xa1430d,0x230c09,0xe4973b);
+ palette(0,0xeee8df,0xe6dccc,0x322b23,0xf0e0c5);
  ticks(1200);
  assert(solarTick==0);look(0xe3ddd6,0xc2ad8c,0);
  key(1);ticks(9*90);look(0xe3ddd6,0xc2ad8c,0);

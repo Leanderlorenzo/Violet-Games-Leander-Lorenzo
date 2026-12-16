@@ -11,6 +11,8 @@ static void shell(int length,float radius,float open){
  S shadeLast[29],shadeNow[29];int shadeReady=0;
  V X=v(1,0,0),Y=up,dir=v(0,0,-1),axis=X;
  int n=mode==TITLE?52:56;
+ // The upper 15 rings also supply the rider's boot contacts.
+ if(beast.state!=RIDE&&mode!=TITLE&&F<430)n=40;
  float bore=0;
  for(int i=0;i<length;i++){
   V p=body[i];
@@ -116,12 +118,81 @@ static void shell(int length,float radius,float open){
   if(j==0&&i%3==0)streak(a0,m,haze(rock[67],z),1);
  }
 }
+// Loose banks break into clumps, then throw fans of individual grains.
+// A vent stays anchored to one patch of sand throughout each spurt.
+static void puff(V,float,float,float,float,U);
+static void vent(V p,float power,float radius,U id,float age){
+ float breeze=airX*.078f;
+ float u=fract(age*1.74f+randf(id));
+ V q=p;
+ q.x+=breeze*u*u*.67f;
+ q.y+=radius*(.018f+.37f*u);
+ float billow=ss(0,.19f,u)*ss(1,.57f,u)*power;
+ float size=radius*(.38f+.58f*u);
+ puff(q,size,.47f,billow,72,id);
+ q.x+=radius*(randf(id+1)-.5f);q.z+=.29f*radius;
+ q.y+=radius*(.05f+.19f*u);
+ puff(q,.64f*size,.67f,.71f*billow,58,id+67);
+ // Each eruption has its own slant. Follow individual clods through
+ // the arc so the largest grains break clear of the dust, then fall.
+ float slant=TAU*randf(id+7);
+ float vx=cs(slant),vz=sine(slant);
+ for(int n=0;n<20;n++){
+  U i=hash(23*id+n);
+  float t=fract(age*(1.34f+.68f*randf(i))+randf(i+2));
+  float lift=power*radius*(.69f+2.66f*randf(i+13));
+  float h=t*(1-t)*4*lift;
+  float a=TAU*randf(i+34),r=t*radius*(.59f+1.72f*randf(i+7));
+  V e=add(p,v(r*(vx+.63f*cs(a))+breeze*t*t,.03f+h,r*(vz+.63f*sine(a))));
+  if(t>.46f)e.y+=ss(.46f,1,t)*(contactHeight(e.x,e.z)-p.y-.062f);
+  S s=project(e);if(s.z<.5f)continue;
+  U c=haze(n%4?tint(pen,sandLee,.14f+.53f*randf(i+58)):dustHue,s.z);
+  float w=radius*(.026f+.069f*randf(i+26))*ss(.97f,.56f,t);
+  if(n%5==2&&F*w/s.z>.58f){
+   V dir=v(cs(a+15*t)*w,1.28f*sine(a+15*t)*w,-sine(a+15*t)*w);
+   V perp=v(-dir.y*ca,dir.x*ca-dir.z*sa,dir.y*sa);
+   S a0=project(add(e,dir)),a1=project(sub(e,dir));
+   tri(a0,project(add(e,perp)),a1,c);
+   tri(a1,project(sub(e,mul(perp,.81f))),a0,haze(sand[104],s.z));
+  }else{
+   dotP(s.x,s.y,s.z,c);
+   if(n%4==1&&F/s.z>12){
+    V tail=sub(e,mul(v(radius*vx,4*(1-2*t)*lift,radius*vz),.042f));
+    streak(s,project(tail),c,1);
+   }
+  }
+ }
+}
+static void strikeWake(void){
+ float t=ruptureTime(),age=t+warningSpan;
+ float onset=ss(0,.13f,age)*ss(.173f,.02f,t);
+ float force=ss(-maxf(warningSpan,.001f),.04f,t);
+ for(int j=0;j<23;j++){
+  U id=hash(j+routeSeed*53+region*97);
+  float a=TAU*(j+.7f*randf(id))/23;
+  float r=hitRadius-.4f+.24f*randf(id+2);
+  V p=v(impact.x+cs(a)*r,0,impact.z+sine(a)*r);
+  p.y=contactHeight(p.x,p.z);
+  float shear=ss(.28f,.69f,noise(p.x*.84f,p.z*.84f));
+  float gust=ss(.2f,.82f,.5f+.5f*cs(age*9+TAU*randf(id+3)));
+  float power=onset*shear*(.29f+.71f*gust);
+  if(power>.04f)vent(p,power,.24f+.34f*force+.13f*randf(id+12),id,age);
+ }
+ for(int j=0;j<9;j++){
+  float a=TAU*j/9;
+  float r=randf(j+944)*1.8f;
+  V p=v(impact.x+r*cs(a),0,impact.z+r*sine(a));
+  p.y=contactHeight(p.x,p.z);
+  float power=onset*(.64f+.36f*force);
+  if(power>.02f)vent(p,power,.47f+.54f*force+.11f*randf(j+13),578+j,age);
+ }
+}
 static void tracks(void){
  for(int i=0;i<N(prints)&&i<nprint;i++){
   Mark a=prints[i];if(!visible(a.p,.3f)||time-a.phase>22)continue;
   float f=ss(22,11,time-a.phase);
   V x=v(a.side*.064f,0,-a.speed*.064f),z=v(a.speed*.139f,0,a.side*.139f);
-  V p=a.p;p.y+=.017f+swell(p.x,p.z);
+  V p=a.p;p.y=contactHeight(p.x,p.z)+.017f;
   // Shape the heel, arch and toe separately. At phone portrait angles
   // the trailing footfalls pass very close to the bottom of the lens.
   if(depthOf(p)<.42f)continue;
@@ -129,7 +200,7 @@ static void tracks(void){
   V left={0},rightEdge={0};
   for(int j=0;j<8;j++){
    V q=add(p,mul(z,j*(2.f/7)-1));
-   q.y+=field(q.x,q.z)-field(p.x,p.z);
+   q.y=contactHeight(q.x,q.z)+.017f;
    V a0=sub(q,mul(x,width[j])),b0=add(q,mul(x,width[j]));
    if(j){
     U c=tint(sand[63],sand[j==7?79:j==4?48:j==1?43:31],f);
@@ -138,28 +209,11 @@ static void tracks(void){
    left=a0;rightEdge=b0;
   }
  }
- if(life>0)device(lure,ss(.49f,.77f,beat));
- if(locationKnown()||(life>0&&beast.state==SEEK&&!inStorm())){
-  int mark=beast.state==LOCK;
-  V p=mark?impact:lure;
-  float radius=mark?hitRadius:4.1f*(1-beat/.77f);
-  for(int i=0;i<270;i++){
-   float a=TAU*i/270;
-   float r=radius+.18f*randf(i);
-   float x=p.x+cs(a)*r,z=p.z+sine(a)*r;
-   V b=land(x,z);b.y+=swell(x,z)+.1f+.16f*randf(i+(int)(time*18));
-   S q=project(b);
-   if(mark&&warningSpan<lockSpan){
-    // Let the crest of blowing sand catch light at the final reveal.
-    dotP(q.x,q.y+1,q.z,0x904523);
-    dotP(q.x,q.y,q.z,i%3?0xffdc91:0xffad59);
-   }else dotP(q.x,q.y,q.z,mark?i%2?sand[124]:0xf39e51:sand[121]);
-   if(mark&&i%3==0){
-    b.y+=.62f*fract(time*2+randf(i));S d=project(b);
-    dotP(d.x,d.y,d.z,sand[121]);
-   }
-  }
+ if(life>0){
+  V post=lure;post.y=contactHeight(post.x,post.z);
+  device(post,ss(.49f,.77f,beat));
  }
+ if(breakingSand())strikeWake();
 }
 // The arc follows the terrain where it re-enters. Past either end the
 // spine continues down at full diameter, far below the lowest local sand.
@@ -225,7 +279,18 @@ static void puff(V p,float size,float lift,float amount,float key,U id){
  float w=F*size/s.z,h=w*lift;
  if(w<1||s.x+w<0||s.x-w>=W||s.y+h<0||s.y-h>=H)return;
  float rx=1/w,ry=1/h;
- U c=haze(tint(dustHue,sandLee,.042f*randf(id)+.05f*ss(86,26,key)),s.z);
+ // Low dust carries the lee colour. The taller plume at the
+ // breaking point is high enough to catch direct sunlight.
+ float high=ss(.17f,1.08f,size);
+ float bounce=.21f+.26f*ss(88,33,key)+.078f*randf(id);
+ // Following a runner down the lee side, the wake falls under
+ // the same crest shadow as the sand at its feet.
+ int ix=clamp(p.x+OX,1,MX-2),iz=clamp(p.z+OZ,1,MZ-2);
+ int pos=ix+MX*iz;
+ float shelter=ss(-.28f,.35f,elev[pos+1]-elev[pos-1]+.6f*(elev[pos+MX]-elev[pos-MX]));
+ U bank=tint(sand[110],sand[56],bounce+.35f*shelter*(1-high));
+ U cloud=tint(bank,dustHue,high*.63f);
+ U c=haze(cloud,s.z);
  float tilt=(randf(id+45)-.5f)*.58f;
  for(int y=maxf(0,fl(s.y-h));y<minf(H,s.y+h);y++){
   float v=(y+.5f-s.y)*ry;
@@ -301,15 +366,15 @@ static void spindrift(void){
   for(int n=1;n<=count;n++){
    float f=(float)n/count,t=mix(elapsed,age,f);
    U k=hash((nprint-1-j)*61+count-n);
-   float life=.36f+1.26f*m.kick;
-   float power=ss(.0f,.13f,t)*ss(life,.44f*life,t)*m.kick;
+   float life=.19f+.87f*m.kick;
+   float power=ss(.0f,.12f,t)*ss(life,.44f*life,t)*m.kick*ss(.22f,.79f,m.kick);
    if(power<.035f)continue;
    V p=lerp(front,m.p,f);
    p.x+=t*(.072f*airX+.107f*cs(9*t+k%7));
    p.z+=.075f*t*sine(6*t+k%13);
-   float r=(.074f+.186f*ss(0,.61f,t)+.083f*randf(k+124))*(.26f+.81f*m.kick);
-   p.y=field(p.x,p.z)+.038f+t*(.032f+.064f*randf(k+84));
-   puff(p,r,.75f+randf(k+72)*.57f,power,68,k);
+   float r=(.04f+.121f*ss(0,.55f,t)+.046f*randf(k+124))*(.28f+.78f*m.kick);
+   p.y=contactHeight(p.x,p.z)+.038f+t*(.032f+.064f*randf(k+84));
+   puff(p,r,.56f+randf(k+72)*.4f,power,68,k);
    if(k%3==1){
     p.y+=r*.65f;
     p.x+=r*.54f*(k%2?1:-1);

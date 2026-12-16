@@ -6,7 +6,7 @@ static void pebbles(void){
  for(int i=z-r;i<=z+r;i++)for(int j=u-r;j<=u+r;j++){
   int key=i*391+j*69833;
   float a=(j-cam.x)*sa+(i-cam.z)*ca;
-  if(a< -3-14*sp||absf((j-cam.x)*ca-(i-cam.z)*sa)>(a+9)*1.81f+5)continue;
+  if(a< -3||absf((j-cam.x)*ca-(i-cam.z)*sa)>(a+9)*1.81f+5)continue;
   for(int l=0;l<2;l++){
    U id=hash(key+613*l);
    if(l&&id%5!=0)continue;
@@ -17,7 +17,7 @@ static void pebbles(void){
    S t=project(p);
    if(t.y<-3||t.y>=H+7||t.x<-8||t.x>W+8)continue;
    float f=randf(id+9),r=(.017f+.087f*f*f*f)*F/t.z;
-   U ink=tint(pen,sandLit,.15f+.41f*randf(id+5)+.35f*ss(16,31,t.z));
+   U ink=tint(pen,sandLit,.23f+.38f*randf(id+5)+.4f*ss(13,30,t.z));
    if(r<1.57f){
     int xx=(int)fl(t.x),yy=(int)fl(t.y);
     if((unsigned)xx>=W||(unsigned)yy>=H)continue;
@@ -68,20 +68,43 @@ static void inkContours(void){
   int k=y*W+x;
   B type=kind[k];if(type==AIR)continue;
   float z=dep[k];
+  // Most pixels are inside a single dune or shell plate. Their
+  // four depth comparisons use the same threshold and ink weight.
+  if(kind[k-1]==type&&kind[k+1]==type&&kind[k-W]==type&&kind[k+W]==type){
+   if(type==DUST)continue;
+   float gap=maxf(maxf(dep[k-1],dep[k+1]),maxf(dep[k-W],dep[k+W]))-z;
+   float limit=type<=CAST?maxf(1.64f,.082f*z):
+               type==SUIT||type==SHAWL?.049f+.0034f*z:.142f+.013f*z;
+   if(gap<=limit)continue;
+  }
   float a=maxf(separation(k,k-1,z,type),separation(k,k+1,z,type));
   float b=maxf(separation(k,k-W,z,type),separation(k,k+W,z,type));
   float strength=maxf(a,b);
   if(strength<=0)continue;
   if(type==SUIT||type==SHAWL)strength=ss(.1f,1.f,strength)*.96f;
   else if(type==CRAG||type==HIDE)strength*=.92f;
-  strength*=1-.32f*ss(24,154,z);
-  pix[k]=tint(pix[k],pen,strength);
+  // The same dust softens the pen and the faces it encloses.
+  float veil=.64f*ss(7,121,z)+.32f*ss(9,67,z);
+  if(type<=CAST||type==CRAG)veil+=paleDay*.27f*ss(10,56,z);
+  strength*=1-minf(.95f,veil);
+  // Let the upper and sun-facing cut of the garment pick up the
+  // key light. Internal folds and the opposite edge stay in shadow.
+  U line=pen;
+  if(type==SHAWL||type==SUIT){
+   float key=.84f*ca-.54f*sa;
+   int side=key>0?1:-1;
+   float open=ss(.33f,1.1f,dep[k+side]-z)*absf(key);
+   float top=ss(.45f,1.42f,dep[k-W]-z);
+   float rim=sat(.85f*open+.49f*top);
+   float energy=.96f-.53f*paleDay;
+   line=tint(pen,highlight,rim*energy);
+  }
+  pix[k]=tint(pix[k],line,strength);
  }
 }
 // Small suspended grains catch the light at different depths. Their
 // parallax is especially legible as the camera swings around the worm.
 static void motes(void){
- if(sp>.7f)return;
  float height=26,range=58;
  for(int i=0;i<2350;i++){
   U s=hash(7121*i+33);
@@ -99,8 +122,8 @@ static void motes(void){
   for(int y=-n;y<=n;y++)for(int x=-n;x<=n;x++){
    int j=k+y*W+x;
    float d=len(x+.5f-fract(t.x),y+.5f-fract(t.y));
-   float power=sat(r+.52f-d)*w;
-   U tone=tint(pen,0xffefce,ss(.62f,0,d/r)*ss(.45f,1.26f,r));
+   float power=sat(r+.52f-d)*w*(1-.71f*paleDay);
+   U tone=tint(pen,sun,ss(.62f,0,d/r)*ss(.45f,1.26f,r));
    pix[j]=tint(pix[j],tone,.81f*power);
   }
  }

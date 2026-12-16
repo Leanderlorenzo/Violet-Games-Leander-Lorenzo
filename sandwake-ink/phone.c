@@ -66,12 +66,12 @@ int main(void){
    carry+=dt*48000;int samples=(int)carry;carry-=samples;
    if(samples>0)write(audioFD,audio(samples,48000),samples*2);
   }
-  if(dirty||now>=next){
-  next=dirty||now>next+50000?now+50000:next+50000;
-  display(fb,spec[2]/4);
-  U regionInfo[6]={0,TOP,SW,LW*3,0,0};
-  if(write(screen,regionInfo,sizeof regionInfo)!=sizeof regionInfo)return 4;
-  dirty=0;
+  if(mode==WALK||dirty||now>=next){
+   next=now+31500;
+   display(fb,spec[2]/4);
+   U regionInfo[6]={0,TOP,SW,LW*3,0,0};
+   if(write(screen,regionInfo,sizeof regionInfo)!=sizeof regionInfo)return 4;
+   dirty=0;
   }
   B data[4]={status(1),muted,routeSeed&255,routeSeed>>8};
   if(memcmp(data,prefs,4)){
@@ -79,7 +79,7 @@ int main(void){
    if(fd>=0){if(write(fd,data,4)==4)memcpy(prefs,data,4);close(fd);}
   }
   uint64_t spent=clockUs()-now;
-  if(spent<15500){struct timespec t={0,(long)(16100-spent)*1000};nanosleep(&t,0);}
+  if(spent<16667){struct timespec t={0,(long)(16667-spent)*1000};nanosleep(&t,0);}
  }
  return 0;
 }

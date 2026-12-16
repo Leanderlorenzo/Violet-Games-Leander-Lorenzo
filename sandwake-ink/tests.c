@@ -31,6 +31,36 @@ static void strike(float gap){
  launch=impact;lockSpan=1;
  run(.034f);
 }
+static void characterMotion(void){
+ // Quiet motion is continuous, including the instant a boot lands.
+ dune();move(0,1,.28f);
+ int first=steps,pauses=0;
+ float maxJump=0;V last=clothP[ROWS-1][COLS/2];
+ for(int t=0;t<5*90;t++){
+  float z=hero.p.z;
+  advance(1.f/90);
+  if(t>24&&hero.p.z-z<.011f)pauses++;
+  assert(absf(hero.p.x)<.01f);
+  if(t>45){
+   V p=clothP[ROWS-1][COLS/2],delta=sub(p,last);
+   maxJump=maxf(maxJump,root(dot(delta,delta)));
+  }
+  last=clothP[ROWS-1][COLS/2];
+ }
+ assert(!pauses&&steps-first>=8&&steps-first<=12&&hero.noise<.4f);
+ assert(maxJump<.092f);
+ move(0,0,0);run(.67f);assert(runCycle<.01f&&load<.01f);
+ press(1,92,175);press(2,92,164);run(.9f);
+ assert(quiet&&hero.vel.z>1.13f);
+ press(2,92,142);run(.4f);assert(hardStep&&hero.vel.z>4.75f);
+ press(3,92,142);
+ // At rest the cape settles. As the air changes, the lower folds
+ // follow the collar without reversing or stretching across a frame.
+ for(int i=0;i<ROWS;i++)for(int j=0;j<COLS;j++){
+  V a=clothP[i][j];assert(a.z<.13f&&dot(a,a)<3);
+ }
+ printf("Continuous sneak, stop and touch sprint passed. Largest quiet hem motion %.1f mm per tick.\n",maxJump*1000);
+}
 static void physics(void){
  dune();strike(-.2f);assert(mode==DEAD);
  dune();strike(1);assert(mode==WALK&&!knocked&&shockDelay>0);
@@ -110,7 +140,7 @@ static void rides(void){
  dune();strike(6.5f);run(.73f);assert(!canRide()&&!equipment);button();run(.09f);
  assert(beast.state==BREACH&&hero.ride==0);
  // The pursuit follows motion only up to reveal. Reverse direction as
- // soon as the ring appears and check that the target stays stationary.
+ // soon as the sand breaks and check that the target stays stationary.
  dune();storm=.9f;impact=land(0,31);launch=land(8,34);
  beast=(Worm){.p=launch,.tgt=impact,.state=LOCK,.age=.24f,.alpha=1};
  lockSpan=1.89f;warningSpan=1.01f;hitRadius=5;
@@ -119,13 +149,16 @@ static void rides(void){
  run(.23f);assert(locationKnown()&&shownStrike);
  V committed=impact;move(-1,0,1);run(.62f);
  assert(locationKnown()&&dist(committed,impact)<.001f);
- // Both the player and the marker occupy the same depth-tested image.
+ // The local deformation is gated by the same commit as the dust.
  dune();impact=land(0,31);beast.state=LOCK;hitRadius=5;storm=.5f;
- lockSpan=1.89f;warningSpan=.84f;beast.age=.95f;cam=v(0,hero.p.y+4,15);ca=1;sa=0;F=260;mid=W/2;hor=H*.3f;
- for(int k=0;k<W*H;k++)dep[k]=999;
- tracks();for(int k=0;k<W*H;k++)assert(dep[k]==999);
- beast.age=1.09f;assert(locationKnown());tracks();int count=0;for(int k=0;k<W*H;k++)count+=dep[k]!=999;
- assert(count>40);printf("Storm ring hidden early, %d visible pixels after reveal.\n",count);
+ lockSpan=1.89f;warningSpan=.84f;beast.age=.95f;
+ assert(!breakingSand()&&swell(0,31)==broadSwell(0,31));
+ beast.age=1.17f;
+ assert(breakingSand()&&swell(0,31)>broadSwell(0,31)+.1f);
+ assert(swell(8,31)==broadSwell(8,31));
+ beast.state=BREACH;beast.age=.021f;assert(breakingSand());
+ beast.age=.36f;assert(!breakingSand());
+ puts("Storm reveal, moving strike surface and overlap with the breach wave passed.");
  // Lines can only catch a single, reachable shoulder.
  dune();thumped=1;beast.state=BREACH;beast.age=catchBeat+.1f;equipment=1;
  impact=land(0,48);assert(!canRide());act();assert(castMiss==WRONG);
@@ -138,11 +171,11 @@ static void rides(void){
  // Drop the panel in a lull, then verify that each crosswind lifts it.
  dune();bootTime=-3;wind=0;time=(.54f-.018f*hero.p.z)/.485f;
  for(int i=0;i<180;i++)drape(1.f/90);
- assert(absf(airX)<.01f&&absf(clothP[12][4].x)<.18f&&clothP[12][4].y<-.98f);
+ assert(absf(airX)<.01f&&absf(clothP[ROWS-1][COLS/2].x)<.18f&&clothP[ROWS-1][COLS/2].y<-.98f);
  for(int sign=-1;sign<=1;sign+=2){
   time=(TAU+sign*PI*.5f+.54f-.018f*hero.p.z)/.485f;
   for(int i=0;i<180;i++)drape(1.f/90);
-  assert(airX*sign>6&&clothP[12][4].x*sign>.38f);
+  assert(airX*sign>6&&clothP[ROWS-1][COLS/2].x*sign>.38f);
  }
  puts("Gravity and both directions of wind passed.");
 }
@@ -246,7 +279,7 @@ int main(void){
  assert(!held);run(3.1f);assert(gripLeft==1&&beast.state==RIDE);checkScreen();
  run(11.f);assert(region==4&&safe&&throws==0&&mode==WALK);
  pauseGame();key(5);assert(region==0&&routeSeed==811&&mode==WALK);
- bake(0);physics();rides();mountTiming();autoLandings();
+ bake(0);characterMotion();physics();rides();mountTiming();autoLandings();
  int peakSample=0;for(int i=0;i<27;i++){I*a=audio(2048,48000);for(int j=0;j<2048;j++)if(a[j]>peakSample)peakSample=a[j];}
  assert(peakSample>15&&peakSample<32767);
  key(3);audio(8192,48000);I*a=audio(1024,48000);

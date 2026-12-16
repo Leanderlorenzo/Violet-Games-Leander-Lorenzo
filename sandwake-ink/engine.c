@@ -72,7 +72,7 @@ static float dep[PIXEL_CAP];
 // independently for dust, rock, fabric, distant horizons and close forms.
 enum {AIR,DUNE,LEE,FLOOR,CAST,CRAG,HIDE,SUIT,SHAWL,DUST,CHIP};
 static B kind[PIXEL_CAP],paint;
-static float cp=1,sp,lipX,lipZ;
+static float lipX,lipZ;
 static int throwingShade;
 static U pen;
 static V onSand(V);
@@ -89,12 +89,12 @@ static float stickRadius(void){return .16f*minf(H,1.18f*W);}
 static float portraitMix(void){return ss(1.4f,.51f,W/(float)H);}
 static V cam;
 static float F,mid,hor,orbit,orbitSide,ca=1,sa;
-static float depthOf(V p){return ((p.z-cam.z)*ca+(p.x-cam.x)*sa)*cp+(cam.y-p.y)*sp;}
+static float depthOf(V p){return (p.z-cam.z)*ca+(p.x-cam.x)*sa;}
 static float lateral(V p){return (p.x-cam.x)*ca-(p.z-cam.z)*sa;}
 static S project(V p){
  if(throwingShade)p=onSand(p);
  float z=depthOf(p),s=F/maxf(.08f,z);
- return (S){mid+lateral(p)*s,hor+(cam.y-p.y)*s/cp,z};
+ return (S){mid+lateral(p)*s,hor+(cam.y-p.y)*s,z};
 }
 static void dotP(int x,int y,float z,U c){
  if((unsigned)x>=W||(unsigned)y>=H)return;
@@ -142,7 +142,7 @@ static float breeze,time,wind,amberLight,day,dusk,shake;
 static U fog,sun,skyA,skyB,sand[128],rock[128];
 static int region,muted,touchUI,hidden;
 
-static U haze(U c,float z){return tint(c,fog,.42f*ss(12,147,z)+.14f*ss(6,69,z));}
+static U haze(U c,float z){return tint(c,fog,.59f*ss(7,169,z)+.32f*ss(8,82,z));}
 enum {TITLE,WALK,DEAD,PAUSE,WIN};
 static int mode;
 #include "world.h"

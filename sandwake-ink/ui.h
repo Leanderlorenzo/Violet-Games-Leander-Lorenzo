@@ -252,7 +252,7 @@ static void labels(void){
   int close=dist(impact,hero.p)<hitRadius+.24f&&!safe;
   V future=add(hero.p,mul(hero.vel,lockSpan-beast.age));
   int headingIn=dist(impact,future)<hitRadius;
-  note=headingIn&&!close?"TURN AWAY FROM THE RING":close?(touchUI?"RUN OUT OF THE RING":"SHIFT / RUN OUT OF THE RING"):"HOLD CLEAR";
+  note=headingIn&&!close?"TURN AWAY":close?(touchUI?"RUN CLEAR":"SHIFT / RUN CLEAR"):"HOLD CLEAR";
   ink=close?0xff9148:PALE;
  }
  else if(beast.state==SEEK)note="WORM / CHANGE DIRECTION";

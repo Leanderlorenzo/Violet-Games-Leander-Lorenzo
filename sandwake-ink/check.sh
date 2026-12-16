@@ -12,6 +12,8 @@ clang -O2 -fwrapv -fsanitize=address,undefined -fno-omit-frame-pointer tests.c -
 ./build/tests
 clang -O3 -ffast-math -fwrapv visibility.c -o build/visibility
 ./build/visibility
+clang -O3 -ffast-math -fwrapv framing.c -o build/framing
+./build/framing
 clang -O3 -ffast-math -fwrapv replay.c -o build/replay
 for seed in 0 811 625 439 253 67 405 885; do
     ./build/replay 0 30 0 "$seed" 2>"build/route-$seed.txt"

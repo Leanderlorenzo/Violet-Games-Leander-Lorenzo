@@ -34,7 +34,7 @@ int main(int argc,char**argv){
     }
     if(canRide()&&beast.age>catchBeat+.145f&&approach==0)button();
     if(region==1&&hero.noise>.74f&&charge<=0&&beast.state==REST&&!safe&&!knocked&&!plantTime)button();
-    // Allow 200 ms of reaction time after the visible ring. In a
+    // Allow 200 ms of reaction time after the first visible sand break. In a
     // squall, take the shortest way out. Else run across its path.
     if(locationKnown()&&beast.age>=lockSpan-warningSpan+.2f&&dist(hero.p,impact)<hitRadius+2.7f){
       x=hero.p.x-impact.x;z=hero.p.z-impact.z;
@@ -54,7 +54,7 @@ int main(int argc,char**argv){
   advance(1.f/fps);
   static int down,shocks,plant,front,window,marker;
   if(canRide()!=window||locationKnown()!=marker){
-   fprintf(stderr,"%.2f   flash %d ring %d storm %.2f ride %d auto %d grip %.2f\n",i/(float)fps,canRide(),locationKnown(),storm,rideCount,autoRide,gripLeft);
+   fprintf(stderr,"%.2f   flash %d wake %d storm %.2f ride %d auto %d grip %.2f\n",i/(float)fps,canRide(),locationKnown(),storm,rideCount,autoRide,gripLeft);
    window=canRide();marker=locationKnown();
   }
   if(knocked!=down||shockCount!=shocks||(plantTime>0)!=plant||front!=(storm>.52f)){

@@ -1,9 +1,17 @@
-static float accumulator,camY,tracking,swoop,craneUp,glide,ridgePitch;
-void size(int x,int y){W=(int)clamp(x,240,MAXW);H=(int)clamp(y,212,minf(MAXH,PIXEL_CAP/W));}
+static float accumulator,camY,tracking,swoop,clearanceTime,clearanceSlope;
+void size(int x,int y){
+ int w=W,h=H;
+ W=(int)clamp(x,240,MAXW);H=(int)clamp(y,212,minf(MAXH,PIXEL_CAP/W));
+ if(held){
+  // A live quality change must not move the joystick under the thumb.
+  float sx=(float)W/w,sy=(float)H/h;
+  downX*=sx;stickX*=sx;downY*=sy;stickY*=sy;
+ }
+}
 void insets(int l,int t,int r,int b,int app){
  padL=clamp(l,0,W/5);padR=clamp(r,0,W/5);
  padT=clamp(t,0,H/7);padB=clamp(b,0,H/7);embedded=app;}
-void boot(int world,int stage,int silence){typeAge=0;typeMode=TITLE;glide=craneUp=ridgePitch=0;muted=silence;bake(world);atmosphere();initSound();start(0);region=stage>=0&&stage<LAST?stage:0;mode=TITLE;draped=0;for(int i=0;i<84;i++)drape(1.f/90);setSun(0);camY=hero.p.y;}
+void boot(int world,int stage,int silence){clearanceSlope=clearanceTime=0;typeAge=0;typeMode=TITLE;muted=silence;bake(world);atmosphere();initSound();start(0);region=stage>=0&&stage<LAST?stage:0;mode=TITLE;draped=0;for(int i=0;i<84;i++)drape(1.f/90);setSun(0);camY=hero.p.y;}
 void advance(float dt){
  tickLetters(dt);
  accumulator+=clamp(dt,0,.116f);
@@ -11,38 +19,6 @@ void advance(float dt){
  while(accumulator>=tick){
   step(tick);accumulator-=tick;
   if(mode==PAUSE)continue;
-  // Rise above descending dunes, drop to the sand for a fast crossing.
-  float down=hero.p.y-field(hero.p.x+hero.fwd.x*4,hero.p.z+hero.fwd.z*4);
-  float high=ss(.53f,1.82f,down);
-  float depart=ss(1,5,dist(hero.p,reef(region)))*ss(23,13,dist(hero.p,reef(region)));
-  float overhead=mode==WALK&&beast.state==REST&&!knocked&&!release?
-    maxf(ss(.32f,.9f,hero.moving)*high,depart*ss(.25f,.88f,hero.moving)):0;
-  // Carry the overhead shot into the sprint, then swing down in
-  // time for the first strike. No camera assistance during a chase.
-  if(mode==WALK&&!knocked&&!release&&(beast.state==REST||(thumped&&beast.state==SEEK))){
-   float lead=beast.state==REST?1:ss(1.52f,.46f,beast.age);
-   float run=ss(.36f,.85f,hero.pace);
-   overhead=maxf(overhead,lead*run);
-  }
-  if(time-bootTime<.018f)craneUp=glide=ridgePitch=0;
-  // Ease up before a crest crosses the sightline. Sample one stride
-  // ahead and use the underlying terrain, ignoring transient waves.
-  float hill=0;
-  if(mode==WALK&&!release&&beast.state!=RIDE){
-   V lead=add(hero.p,mul(hero.vel,.11f));
-   float length=8+10*swoop;
-   float dx=length*sine(orbit),dz=length*cs(orbit),floor=field(lead.x,lead.z);
-   for(int i=1;i<16;i++){
-    float u=i/16.f;
-    float y=field(lead.x-dx*u,lead.z-dz*u);
-    float rise=y-floor-.17f-(1.77f+6.14f*swoop)*u;
-    hill=maxf(hill,rise/(length*maxf(.2f,u)));
-   }
-  }
-  float goal=clamp(1.41f*hill,0,.81f);
-  ridgePitch=mix(ridgePitch,goal,tick*(goal>ridgePitch?6.2f:2.45f));
-  craneUp=mix(craneUp,overhead,tick*(overhead>craneUp?2.18f:1.78f));
-  glide=mix(glide,beast.state==RIDE?ss(.55f,1.8f,beast.age):0,tick*3.3f);
   float action=beast.state==LOCK||beast.state==BREACH;
   if(beast.state==SEEK)action=ss(.33f,1.8f,beast.age)*.52f;
   if(beast.state==SINK&&!retreat)action=ss(1.26f,0,beast.age);
@@ -65,14 +41,10 @@ void advance(float dt){
   // Look through the turn so the waypoint moves across the rider's
   // heading as the worm banks. Unwind on the glide down to stone.
   if(beast.state==RIDE){
-   float follow=rideYaw*(1+.20f*rideYaw*rideYaw);
-   float arc=autoRide?(1.43f-.41f*portraitMix())*sine(.88f*beast.age-.73f):.31f*sine(beast.age*1.4f);
-   // Hold the oblique view through takeoff until the shoulders
-   // pass under the rider, then come around into the turn.
-   float frame=ss(.55f,1.57f,beast.age)*(follow+arc*ss(13,34,dist(hero.p,target)));
-   aim=mix(orbit,frame,ss(.26f,.51f,beast.age));
-  }else if(mode==WALK&&beast.state==REST)aim=-(.35f+.43f*hero.pace)*craneUp+.16f*hero.fwd.x;
-
+   // Keep the side angle just until the leap clears the jaw.
+   float follow=ss(.56f,1.56f,beast.age)*rideYaw*(1+.20f*rideYaw*rideYaw);
+   aim=mix(orbit,follow,ss(.26f,.51f,beast.age));
+  }
   // Keep the flank until the arch is submerged. Unwinding on
   // impact moves the camera straight through the descending body.
   if(beast.state==SINK&&!retreat&&beast.age<.48f)aim=orbit;
@@ -87,7 +59,6 @@ void advance(float dt){
 U *pixels(void){
  for(int i=0;i<W*H;i++){dep[i]=999;pix[i]=0x37251b;kind[i]=AIR;}
  float tall=portraitMix();
- cp=1;sp=0;
  float intro=mode==TITLE?1:ss(1.22f,0,time-bootTime);
  float aboard=beast.state==RIDE?1-boarding:hero.ride;
  float catchUp=beast.state==RIDE?ss(1.31f,.58f,beast.age):0;
@@ -97,7 +68,7 @@ U *pixels(void){
  crane*=1-.932f*fallZoom;float reach=focusDist*crane;
  aboard*=1-catchUp;
  ca=cs(orbit);sa=sine(orbit);
- F=H*(1.03f-.06f*hero.pace-.145f*glide);mid=W*.50f;
+ F=H*(1.1f-.045f*hero.pace-.07f*intro);mid=W*.50f;
  // A tall screen reveals more foreground. Widen the field of view at a
  // breach so a sidelong dodge and the point of impact stay in frame.
  F=minf(F,W*(1.34f-.22f*intro-.337f*crane-.21f*aboard));
@@ -108,11 +79,6 @@ U *pixels(void){
  hor=H*(.455f-.013f*intro-.096f*crane-.069f*aboard-.043f*catchUp*(1-boarding));
  hor+=tall*H*(.045f+.06f*crane+.06f*aboard);
  V p=hero.p;
- // Open the horizon once the rider has taken the lines, leaving
- // a little more room in front of the direction of travel.
- float sweep=glide*aboard;
- hor+=H*(.117f-.033f*tall)*sweep;
- mid-=W*.097f*(1-.6f*tall)*sweep*sa;
  float zoom=2.44f*sine(PI*release)+5.60f-1.45f*intro-.93f*fold-.45f*fallZoom+12.7f*crane+4.4f*aboard+reach*.91f;
  // Keep the far jaw in view as it rolls down the lee slope. Only
  // retreat when it would otherwise pass the near edge of the lens.
@@ -120,35 +86,49 @@ U *pixels(void){
            beast.state==SINK&&!retreat?ss(.91f,.08f,beast.age)*ss(.31f,1.83f,ridePhase):
            beast.state==RIDE?ss(.64f,0,beast.age)*ss(.31f,1.83f,ridePhase):0;
  float dolly=arc*ss(1,10,focusDist)*crane;
- zoom+=dolly*(9.8f+4.62f*tall);
- zoom+=intro*.66f+(1-intro)*(1-crane)*(2.75f+4.67f*glide)*(1-.36f*tall);
+ zoom+=dolly*(9.8f+4.62f*tall)+.66f*intro;
  float jitter=shake*(.61f+.39f*sine(31*time));
  float vibration=(shake+.38f*stumble)*H;
  mid+=vibration*(.007f*cs(time*52)+.0036f*cs(time*85));
  hor+=vibration*(.0098f*sine(time*62)+.004f*cs(time*92));
  hor-=H*(.062f*fold+.143f*fallZoom);
  hor-=H*.119f*boom;
- cam=v(p.x+.88f*(1-tall)*(1-intro)*(1-crane)*(1-aboard)+intro*(1.04f-.49f*tall)+tracking*(1-.28f*tall)+.32f*fold*handSide+.056f*jitter*cs(46*time),camY+2.045f+dolly*2.63f+zoom*.142f*boom+fallZoom*.56f-.174f*intro-.16f*fold+6.51f*crane+2.07f*aboard+reach*.067f+.057f*jitter*sine(time*74)+.017f*hero.moving*sine(hero.stride*2),p.z-zoom);
- cam.y-=glide*(1.46f+.46f*cs(time*1.4f));
+ cam=v(p.x+.446f*(1-tall)*(1-intro)*(1-crane)*(1-aboard)+intro*(1.04f-.49f*tall)+tracking*(1-.28f*tall)+.32f*fold*handSide+.056f*jitter*cs(46*time),camY+2.045f+dolly*2.63f+zoom*.142f*boom+fallZoom*.56f-.174f*intro-.16f*fold+6.51f*crane+2.07f*aboard+reach*.067f+.057f*jitter*sine(time*74)+.006f*hero.moving*(1-load)*sine(hero.stride*2),p.z-zoom);
  if(orbit!=0){
   float x=cam.x-p.x;
   cam.x=p.x+x*ca-zoom*sa;
   cam.z=p.z-x*sa-zoom*ca;
  }
  if(mode==DEAD){ca=1;sa=0;cam.y=field(impact.x,impact.z)+4.65f;cam.z=impact.z-10;cam.x=impact.x;hor=H*.44f;zoom=10;}
- // Sight the whole ray to the walker. On a steep lee slope a
- // foreground crest can hide the walker even with a clear lens.
- float clearance=0;
- for(int i=1;i<=26&&(mode==WALK||mode==PAUSE)&&beast.state!=RIDE&&!release;i++){
-  float u=i/29.f;
-  V q=lerp(cam,p,u);
-  float floor=field(q.x,q.z);
-  float shortfall=floor+.26f-q.y-.45f*u;
-  clearance=maxf(clearance,shortfall/maxf(.22f,1-u));
- }
  for(int i=1;i<7&&mode!=DEAD;i++){
   float x=cam.x+(p.x-cam.x)*i/7,z=mix(cam.z,p.z,i/7.f);
   cam.y=maxf(cam.y,field(x,z)+.43f+.245f*i);
+ }
+ // When a steep near crest crosses the sightline, raise the level
+ // camera only enough to clear it. Keep the horizon on screen.
+ float extra=0;
+ if((mode==WALK||mode==PAUSE)&&beast.state!=RIDE&&!release&&!knocked){
+  // From across a lure, the breaking bank can pass between the
+  // camera and the runner. Clear that ridge with the same level lens.
+  float across=locationKnown()&&thumped?ss(hitRadius+1,hitRadius+3,dist(impact,p)):0;
+  for(int i=1;i<24;i++){
+   float t=i/25.f;
+   V q=lerp(p,cam,t);
+   float d=field(q.x,q.z)-q.y+.16f-.46f*(1-t);
+   if(across>0&&t>.14f){
+    float crest=swell(q.x,q.z);
+    d+=across*maxf(0,crest-.14f);
+   }
+   extra=maxf(extra,d/(t*zoom));
+  }
+ }
+ float dt=clamp(time-clearanceTime,0,.12f);clearanceTime=time;
+ if(mode==TITLE||mode==DEAD||time-bootTime<.045f)clearanceSlope=0;
+ if(mode!=PAUSE)clearanceSlope=maxf(minf(.65f,extra),clearanceSlope*(1-4.3f*dt));
+ if(clearanceSlope>.002f&&mode!=DEAD){
+  float climb=clearanceSlope*zoom;
+  cam.y+=climb;hor=maxf(H*.218f,hor-clearanceSlope*F);
+  F=minf(F,zoom*(H*.862f-hor)/maxf(1,cam.y-p.y));
  }
  if(mode==WALK&&(release>0||knocked)){
   // Stay centred through the descent, even over a steep slip face.
@@ -181,23 +161,30 @@ U *pixels(void){
    F=mix(F,fit,action*change);
   }
  }
+ // Reserve space for the nearest edge of the real strike zone above
+ // the action prompt. Leave the horizon level, including on a sprint.
+ if(locationKnown()){
+  float t=beast.age-(lockSpan-warningSpan);
+  float blend=ss(0,.21f,t)*ss(0,.24f,lockSpan-beast.age);
+  float bottom=hor,lo=mid,hi=mid;
+  for(int j=0;j<24;j++){
+   float a=TAU*j/24;
+   S s=project(strikeBed(impact.x+hitRadius*cs(a),impact.z+hitRadius*sine(a)));
+   if(s.z<.5f)continue;
+   bottom=maxf(bottom,s.y);lo=minf(lo,s.x);hi=maxf(hi,s.x);
+  }
+  float available=promptY()-units()*16-hor;
+  if(available>0&&bottom>hor+available){
+   float f=mix(1,maxf(.80f,available/(bottom-hor)),blend);
+   F*=f;lo=mid+(lo-mid)*f;hi=mid+(hi-mid)*f;
+  }
+  float shift=maxf(0,W*.065f-lo)-maxf(0,hi-W*.935f);
+  mid+=clamp(shift,-.14f*W,.14f*W)*blend;
+ }
  if(tall>0&&mode!=DEAD){
   // Follow the player through a rear strike and the arc onto the back.
   float eye=project(add(hero.p,v(0,footLift,0))).x;
   mid+=clamp(eye,W*.245f,W*.755f)-eye;
- }
- if((craneUp>.001f||fallZoom>.001f||clearance>.01f||ridgePitch>.001f)&&mode!=DEAD){
-  // Pitch about the player, with a true camera-space depth for the
-  // high shots. Move out on the arc before reaching the top.
-  float w=maxf(ease(craneUp),.63f*ease(fallZoom));
-  w=maxf(w,maxf(ridgePitch,clamp(1.15f*clearance/zoom,0,.83f)));
-  float pitch=1.14f*w,rad=zoom+.22f*w;
-  cp=cs(pitch);sp=sine(pitch);
-  float pull=cp*rad;
-  cam.x+=sa*(zoom-pull);cam.z+=ca*(zoom-pull);
-  float h=cam.y-p.y;
-  cam.y+=rad*sp;
-  hor+=w*(H*.662f-hor)-F*(rad*sp+w*h)/(cp*(rad+h*sp));
  }
  U simulationSeed=seed;
  light();pigments();sky();ground();pebbles();

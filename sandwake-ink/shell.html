@@ -47,7 +47,7 @@ const {instance:{exports:g}}=await WebAssembly.instantiate(bytes)
 const saved=await prefs,initial=valid(saved)?saved:[0,0,0]
 const coarse=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
 const keys=new Set()
-let w,h,frame,soundCtx,first=null,last=0,prev='',lastSaved='',lastPaint=-100,low=false,lag=0,dirty=true
+let w,h,frame,soundCtx,first=null,last=0,prev='',lastSaved='',lastPaint=-100,level=0,lag=0,clearRun=0,dirty=true
 function release(){
  keys.clear();first=null;g.contact(3,0,0);g.move(0,0,0)
 }
@@ -62,11 +62,12 @@ function resize(){
  }
  if(vw<1||vh<1)return
  const aspect=Math.max(.375,Math.min(3.15,vw/vh))
- // Cover the screen at native pixel-art density. The backing store has
- // a fixed budget independent of the phone's physical pixel density.
- const budget=low?159000:coarse&&aspect>1?430000:519000
- const shortEdge=low?0:aspect<1?Math.ceil(480/aspect):aspect<2.6?424:0
- const big=Math.round(Math.min(aspect>1?540:1152,Math.max(shortEdge,Math.sqrt(budget/aspect))))
+ // Aim for a full-rate follow camera. If a device cannot keep up,
+ // trim the pixel count in steps without changing the field of view.
+ const budget=level===0?(coarse&&aspect>1?426000:519000):level===1?320000:148000
+ const shortEdge=level===2?0:aspect<1?(level===0?Math.ceil(480/aspect):0):aspect<2.55?424:0
+ const cap=level===2?(wide?288:632):(wide?540:1152)
+ const big=Math.round(Math.min(cap,Math.max(shortEdge,Math.sqrt(budget/aspect))))
  const nh=Math.max(212,big,Math.ceil(240/aspect))
  const nw=Math.min(1280,Math.max(240,Math.round(nh*aspect)))
  const scale=Math.min(vw/nw,vh/nh)
@@ -170,17 +171,26 @@ function loop(now){
   else try{localStorage.setItem(saveKey,JSON.stringify(p))}catch{}
   lastSaved=state
  }
- const wait=50
+ const wait=1000/(mode===1?60:30)
  if(w&&(dirty||mode!==prev||((mode!==3||g.status(28))&&now-lastPaint>=wait-1))){
   const start=performance.now()
   const ptr=g.pixels()
   if(!frame||frame.data.buffer!==g.memory.buffer)frame=new ImageData(new Uint8ClampedArray(g.memory.buffer,ptr,w*h*4),w,h)
   ctx.putImageData(frame,0,0)
-  lastPaint=dirty||mode!==prev||now-lastPaint>wait*2?now:lastPaint+wait
+  const elapsed=now-lastPaint
+  lastPaint=dirty||mode!==prev||elapsed>wait*3?now:lastPaint+wait*Math.max(1,Math.floor((elapsed+1)/wait))
   prev=mode;dirty=false
-  if(!low){
-   lag=Math.max(0,lag+(performance.now()-start>42?1:-.5))
-   if(lag>=10){low=true;resize()}
+  if(mode===1){
+   const cost=performance.now()-start
+   // Only switch after sustained pressure. A short breach or the
+   // first compiled frames should never cause a permanent downgrade.
+   lag=Math.max(0,lag+(cost>14.6?1:elapsed>24&&cost>10?.6:-.4))
+   clearRun=cost<8.7&&elapsed<23?clearRun+1:0
+   if((lag>=14&&level<2)||(clearRun>=300&&level>0)){
+    level+=lag>=14?1:-1
+    lag=clearRun=0
+    resize()
+   }
   }
  }
  requestAnimationFrame(loop)

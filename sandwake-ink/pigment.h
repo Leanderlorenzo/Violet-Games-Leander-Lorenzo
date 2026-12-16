@@ -7,18 +7,21 @@ static Sample sample3(V p,float u,float t,float l){
 }
 enum {BASALT,PLATE,HEM,INNER};
 static U shroud[16],scaleInk[16],stoneInk[16];
-static U clothLow,clothMid,clothHigh,cutStone;
+static U clothLow;
 static void pigments(void){
- clothLow=pigment(0x6a3030,0x44151c,0x3f1614);
- clothMid=pigment(0xa24742,0x922619,0x86271c);
- clothHigh=pigment(0xbc5749,0xda6031,0xc74a28);
- cutStone=pigment(0xb69d82,0x752612,0x813214);
+ // Cel steps are picked from the old shell, shale and mantle ramps.
+ // Their relative values change with the light, including in the folds.
  for(int i=0;i<16;i++){
-  float k=i<3?.11f:i<7?.34f:i<11?.67f:.95f;
-  scaleInk[i]=tint(pigment(0x372c28,0x290d0c,0x260e09),pigment(0xd4b593,0xc14b25,0xc76321),k);
-  stoneInk[i]=tint(pigment(0x63534b,0x42120a,0x431609),pigment(0xe5c298,0xab411f,0xb75927),k);
-  shroud[i]=i<4?clothLow:i<10?clothMid:clothHigh;
+  int at=i*8;
+  scaleInk[i]=tint(rock[at],sand[at],.09f+.31f*ss(8,15,i));
+  stoneInk[i]=tint(rock[at],sand[at],.03f+.15f*ss(11,15,i));
+  int k=(i*7+11)*clothLux;
+  U dyed=tint(rock[k],sand[k],.24f+.38f*(i/15.f));
+  // Dust caught in the raised weave takes the colour of the light.
+  float sunlit=ss(3,16,i);
+  shroud[i]=tint(dyed,highlight,(.17f-.08f*paleDay)*sunlit);
  }
+ clothLow=shroud[1];
 }
 static inline U surface(int style,float u,float w,float light,float z){
  U c;
@@ -38,13 +41,21 @@ static inline U surface(int style,float u,float w,float light,float z){
   else if(s<.094f&&light>53)c=tint(c,sandLit,.56f);
   else if((crack<.064f||crack>.97f)&&s>.64f&&crack>.96f)c=tint(c,pen,.43f);
  }else if(style==HEM){
-  float crease=u+.18f*sine(4*w+u*1.77f)+.13f*w;
-  float level=light+19*sine(crease*3.14f);
-  c=level<25?clothLow:level>85?clothHigh:clothMid;
-  float fold=fract(crease*.53f);
-  if(fold<.019f&&w>.07f&&w<.74f+.19f*sine(u*7))c=tint(pen,c,.3f);
-  if(w>.925f||u<.095f||u>7.905f)c=clothLow;
-  if((w>.885f&&w<.897f)||(w>.942f&&w<.96f))c=tint(c,pen,.86f);
+  // Taper the two inked valleys before the hem. The outer fold
+  // catches the light from the right. Only the lit plane changes
+  // tone as the garment twists.
+  float a=u-(4.02f-.73f*w+.28f*w*w);
+  float b=u-(7.91f+.91f*w-.62f*w*w);
+  float low=minf(absf(a)*1.37f,absf(b));
+  float key=light-11*ss(.91f,.0f,low)+5*ss(.05f,.46f,w);
+  int band=key<24?1:key<40?3:key<57?5:key<73?7:key<88?9:11;
+  c=shroud[band];
+  if((a<.08f&&a>-.235f+.31f*w&&w<.88f)||
+     (b>-.09f&&b<.16f-.34f*w&&w<.64f)||
+     (w>.73f&&absf(b-.36f*(1-w))<.29f*(w-.73f)))c=tint(c,pen,.74f);
+  if(u<.107f||u>11.873f)c=tint(c,clothLow,.58f);
+  if(w>.944f)c=tint(c,clothLow,.52f);
+  if(w>.938f&&w<.951f)c=tint(c,pen,.81f);
   return c;
  }else c=light<24?pen:light<40?scaleInk[2]:scaleInk[4];
  return haze(c,z);

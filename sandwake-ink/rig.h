@@ -4,89 +4,101 @@ typedef struct { V anchor; float weight; int locked; } Contact;
 static Contact feet[2];
 static float clothYaw,clothVel;
 static float swingPhase(int s){return fract(hero.stride/TAU+.25f+(s>0?.5f:0));}
-static float stance(void){return .39f-.135f*hero.pace+.045f*load;}
+static float stance(void){return .381f-.124f*hero.pace+.119f*load;}
 static float stepLength(void){return (1.23f+.55f*hero.pace-.25f*load)*stance();}
 static V landing(int s){
  V p=add(add(hero.p,mul(right(hero.fwd),s*.117f)),mul(hero.fwd,stepLength()));
  return land(p.x,p.z);
 }
 static float fallen(void){return knocked?ss(.01f,.29f,fallAge)*(1-ease(riseProgress)):0;}
-// Shoulder-space cloth. Gravity and drag act on the free vertices.
-// The moving hem keeps its momentum as a gust passes or the runner stops.
+// One continuous bias-cut panel. Each cross-section follows the previous
+// one through a damped bend, and carries the same pleats from neck to hem.
+// The airflow lives in world space so turning the shoulders does not
+// instantly turn the entire hanging weight.
 #define ROWS 13
-#define COLS 9
-static V clothP[ROWS][COLS],clothLast[ROWS][COLS];
+#define COLS 13
+static V clothP[ROWS][COLS],flow[ROWS],flowVelocity;
 static float airX,airZ;
 static int draped;
-static void thread(V *a,V *b,float distance,float free,float tension){
- V d=sub(*b,*a);
- float r=root(dot(d,d));
- V change=mul(d,tension*(1-distance/maxf(.0001f,r)));
- *b=sub(*b,mul(change,1-free));
- if(free)*a=add(*a,mul(change,free));
-}
-static V seam(int j){
- float s=(j-4)*.25f;
- return v(.243f*s,.028f*s-.012f*s*s,-.054f+.077f*s*s);
-}
 static void drape(float dt){
  float intro=mode==TITLE?1:ss(1.04f,0,time-bootTime);
- // Long lulls separate gusts from opposite directions. Riding and
- // walking add apparent wind even on an otherwise still dune.
  float pulse=sine(.485f*time+.018f*hero.p.z-.54f);
  float lift=ss(.51f,.94f,absf(pulse));
  float speed=(pulse>0?1:-1)*lift*(6.7f+2*wind);
- float x=mix(speed,8.1f+wind,intro)*(1-storm)+storm*(10+7*gust);
- float z=(1-intro)*lift*sine(time*.39f+.94f)*1.88f;
- airX=x;airZ=z;blownX+=dt*airX;blownZ+=dt*airZ;
- V vel=sub(v(x,0,z),hero.vel);
- V forward=hero.fwd;
- if(intro>0)forward=add(mul(forward,cs(-2.57f*intro)),mul(right(forward),sine(-2.68f*intro)));
- float across=dot(vel,right(forward))+.53f*clothYaw;
- float back=dot(vel,forward)-11*hero.ride;
- float power=sat(len(across,back)/9.f);
- if(back>0)back*=.26f;
+ airX=mix(speed,8.1f+wind,intro)*(1-storm)+storm*(10+7*gust);
+ airZ=(1-intro)*lift*sine(time*.39f+.94f)*1.88f;
+ blownX+=dt*airX;blownZ+=dt*airZ;
+ float yaw=-2.57f*intro;
+ V front=add(mul(hero.fwd,cs(yaw)),mul(right(hero.fwd),sine(yaw)));
+ V air=sub(v(airX,0,airZ),add(hero.vel,mul(hero.fwd,11*hero.ride)));
  if(!draped){
-  for(int i=0;i<ROWS;i++)for(int j=0;j<COLS;j++){
-   float t=i/12.f;
-   V q=add(seam(j),v(.011f*(j-4)*t,-1.10f*t,-.11f*t));
-   clothP[i][j]=clothLast[i][j]=q;
-  }
-  draped=1;
+  for(int i=0;i<ROWS;i++)flow[i]=air;
+  flowVelocity=v(0,0,0);draped=1;
  }
- for(int j=0;j<COLS;j++)clothP[0][j]=seam(j);
- for(int i=1;i<ROWS;i++)for(int j=0;j<COLS;j++){
-  float t=i/12.f,s=(j-4)*.25f;
-  float wave=sine(6.9f*time-5.72f*t+.91f*s)+.43f*sine(10.4f*time-8*t+s*2.11f);
-  V p=clothP[i][j],d=mul(sub(p,clothLast[i][j]),.935f);
-  float drag=2.29f+.56f*wave;
-  float forceY=-12.9f+power*(5.55f+11.7f*wave+(6+7*intro)*s*(across>0?1:-1))+1.07f*runCycle*cs(hero.stride*2-4*t);
-  V accel=v(across*drag+.51f*s,forceY,back*drag-.96f+1.23f*cs(s*10)+power*(3.93f*cs(4*s-4*t+time*4.3f)));
-  clothLast[i][j]=p;clothP[i][j]=add(add(p,d),mul(accel,dt*dt));
- }
- for(int k=0;k<5;k++)for(int i=1;i<ROWS;i++)for(int order=0;order<COLS;order++){
-  int j=k%2?order:COLS-1-order;
-  V *p=&clothP[i][j];float free=i==1?0:.5f;
-  float t=i/12.f;
-  thread(&clothP[i-1][j],p,.092f,free,.99f);
-  if(j>0){
-   thread(&clothP[i][j-1],p,.061f+.025f*t,.5f,.85f);
-   thread(&clothP[i-1][j-1],p,.111f+.012f*t,free,.32f);
+ flowVelocity=add(flowVelocity,mul(sub(mul(sub(air,flow[0]),209),mul(flowVelocity,24)),dt));
+ flow[0]=add(flow[0],mul(flowVelocity,dt));
+ // Asymmetric pleats are part of the mesh. The outer selvage is longer
+ // on one side and the hem is cut back over the moving heel.
+ const float pleat[COLS]={.04f,.38f,.82f,.62f,-.38f,.18f,.61f,.51f,-.58f,-.25f,.60f,.36f,-.05f};
+ const float cut[COLS]={.143f,.119f,.063f,.092f,.067f,.032f,.024f,.016f,-.022f,-.073f,-.111f,-.154f,-.193f};
+ V center=v(0,0,-.040f);
+ for(int i=0;i<ROWS;i++){
+  float t=i/(float)(ROWS-1);
+  if(i)flow[i]=lerp(flow[i],flow[i-1],sat(dt*(35+13*hero.ride)));
+  float side=dot(flow[i],right(front)),along=dot(flow[i],front);
+  float a=ss(.12f,8.58f,len(side,minf(0,along)));
+  float wave=.73f*sine(3.61f*time-4.52f*t)+.27f*sine(6.55f*time-6.31f*t+.54f);
+  float lateral=.131f*side*(.2f+1.0f*ss(.0f,.56f,t));
+  float back=minf(-.079f,-.116f+.142f*minf(.45f,along)-.24f*ss(.32f,.02f,t)-.115f*runCycle);
+  float push=ss(.14f,1,t);
+  float drop=-1+a*(.48f+.203f*intro+(.19f+.44f*push)*wave)+.026f*runCycle;
+  drop-=.026f*runCycle*cs(hero.stride*2-3*t);
+  // A fold lifts further out at the loose end. Keep the upper
+  // third of the back covered in gusts and at riding speed.
+  drop-=.36f*a*ss(.52f,.01f,t);
+  V down=unit(v(lateral,drop,back));
+  // The first few centimetres hang from the clasp even at speed.
+  down=unit(lerp(v(0,-.92f,-.39f),down,ss(0,.31f,t)));
+  if(i)center=add(center,mul(down,(1.051f+.312f*intro+.15f*hero.ride)/(ROWS-1)));
+  // Transport the width across the bend. This keeps the outside edge
+  // from collapsing when a crosswind turns the cape almost horizontal.
+  float halfAngle=down.x/maxf(.1f,1-down.y);
+  V span=v(1-down.x*halfAngle,down.x,-down.z*halfAngle);
+  V normal=cross(span,down);
+  float unfurl=ss(.0f,.72f,t);
+  float foldOver=ss(.19f,2.41f,-along)*(.746f-.37f*ss(4.5f,7.5f,-along));
+  float roll=-unfurl*(.035f+mix(foldOver,.45f,intro));
+  roll+=unfurl*(.116f*a*sine(3.64f*time-3.42f*t)+.11f*clothYaw);
+  span=add(mul(span,cs(roll)),mul(normal,sine(roll)));
+  normal=cross(span,down);
+  float spread=.238f+(.142f+.021f*intro-.042f*a)*ss(.0f,.79f,t);
+  float fold=.023f+.042f*ss(.03f,.86f,t);
+  for(int j=0;j<COLS;j++){
+   float s=(j-6)/6.f;
+   float billow=.047f*s*t*a*sine(3.61f*time-4.52f*t+.83f*s);
+   float ridge=fold*pleat[j]-.062f*s*s+billow;
+   ridge+=.036f*(1-s*s)*sine(5.62f*t+.61f*s-.34f*wave);
+   float fan=(.029f+.014f*a)*sine(3.8f*t+s*3.45f-.25f*wave)*t;
+   ridge+=fan;
+   V p=add(center,add(mul(span,spread*s+.039f*t*sine(4.1f*t+s*2.68f)),mul(normal,ridge)));
+   float taper=t*t;
+   float tail=(cut[j]+.069f*(1-s*s)*wave)*taper;
+   p=add(p,mul(down,tail));
+   p.y+=.081f*s*ss(.44f,.035f,t)+taper*(.034f*s+.04f*a*sine(4*t-5*time+2*s));
+   // The collar sits over the pack. In a tailwind the panel folds
+   // down its back instead of flipping through the torso.
+   p.z=minf(p.z,-.028f-.105f*ss(0,.29f,t)+.097f*ss(.22f,.48f,absf(p.x)));
+   clothP[i][j]=p;
   }
-  if(j<COLS-1)thread(&clothP[i-1][j+1],p,.111f+.012f*t,free,.32f);
-  if(i>1)thread(&clothP[i-2][j],p,.183f,i==2?0:.5f,.37f);
-  // Keep the cloth outside the stillsuit and the back reservoir.
-  float limit=-.106f-.034f*sine(PI*t)+.12f*ss(.11f,.31f,absf(p->x));
-  p->z=minf(p->z,limit);
  }
 }
 static void motionRig(float dt){
  drape(dt);
  float pace=hero.pace,m=hero.moving;
  load=mix(load,quiet&&hasInput?m:0,dt*9);
- leanPitch=mix(leanPitch,(.118f+.242f*pace)*m+storm*(.11f+.07f*gust)+.24f*hero.ride,dt*10);
+ leanPitch=mix(leanPitch,(.099f+.198f*pace)*m+.049f*load+storm*(.11f+.07f*gust)+.24f*hero.ride,dt*10);
  runCycle=mix(runCycle,m*(1-hero.ride),dt*19);
- armSwing=mix(armSwing,runCycle*sine(hero.stride+.52f+.335f*pace),dt*27);
+ armSwing=mix(armSwing,runCycle*(1-.34f*load)*sine(hero.stride+.33f+.076f*pace),dt*25);
  bodyTurn=mix(bodyTurn,hero.roll,dt*9);
  headTurn=mix(headTurn,hero.roll,dt*17);
  clothVel+=dt*(55*(hero.roll-clothYaw)-10*clothVel);clothYaw+=clothVel*dt;
