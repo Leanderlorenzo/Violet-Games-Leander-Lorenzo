@@ -17,3 +17,30 @@ dead-west/rust/sounds
 
 /out-of-office/run.json
 /out-of-office/touch.json
+
+# Game source templates
+!shell.html
+!app.html
+!game.html
+!ochre.html
+!header.html
+!/hurl/tools/play.html
+!player.html
+obj-host/
+obj-moto/
+host-test
+*.wasm
+*.violet
+*.vbdl
+*.ttf
+*.bgra
+*.pcm
+*.bin
+*.o
+*.app/
+/chesstable/art/poses.json
+/breakwater/native/embedded.h
+/hurl/outputs/
+
+/ink-circuit/ink/review/
+/ink-circuit/ink/data.js
