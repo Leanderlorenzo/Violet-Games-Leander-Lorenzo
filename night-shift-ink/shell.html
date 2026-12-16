@@ -52,9 +52,10 @@ __LICENSE__
  function pump(){
    if(!ac||ac.state!=='running'||paused||game.status(2))return;
   const rate=ac.sampleRate;
-  next=Math.max(ac.currentTime,next);
-  while(next<ac.currentTime+.062){
-   const n=1024,ptr=game.audio(n,rate);
+  const now=ac.currentTime;
+  next=Math.max(now,next);
+  while(next<now+.053){
+   const n=rate>64000?1024:512,ptr=game.audio(n,rate);
    const data=new Int16Array(game.memory.buffer,ptr,n),audio=ac.createBuffer(1,n,rate),v=audio.getChannelData(0);
    for(let i=0;i<n;i++)v[i]=data[i]/32768;
    const src=ac.createBufferSource();src.buffer=audio;src.connect(ac.destination);src.start(next);next+=n/rate;
@@ -104,7 +105,7 @@ __LICENSE__
     if(id!=null||e.button!==0||e.isPrimary===false)return;
     id=e.pointerId;
     try{c.setPointerCapture(id)}catch{}
-    try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch{}
+    try{ac=ac||new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});if(ac.state!=='running')ac.resume()}catch{}
    }
    if(id!==e.pointerId)return;
    const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;

@@ -161,7 +161,7 @@ void size(int w,int h){
  lens=CAMERA_SCALE*mix(wide,w/8.45f,portraitBias());zoom=lens;
 }
 void density(float pixelsPerPoint){pointScale=clamp(pixelsPerPoint,.55f,2.5f);}
-void boot(int floor,int muted){mute=muted;resetMoves();reset(floor,1);}
+void boot(int floor,int muted){mute=muted;silence();resetMoves();reset(floor,1);}
 void restore(int knocked,int alerts,int seconds){
  downed=prevDown=(int)clamp(knocked,0,48);alarms=prevAlarms=(int)clamp(alerts,0,99);
  elapsed=lastTime=clamp(seconds,0,5999);

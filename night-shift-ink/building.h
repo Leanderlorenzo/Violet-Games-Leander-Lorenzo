@@ -1,3 +1,4 @@
+#include "acoustics.h"
 // Hand-built architectural kit. Every board, light, mullion and chip has depth.
 #define LIT 0x8000000
 #define IRON 0x414346
@@ -168,6 +169,7 @@ static void shelf(float x,float z,int count,int type){
  }
 }
 static void rug(float x,float z,float w,float d){
+ tagFloor(x,z,w,d,CARPET);
  box(x,.001f,z,w,.009f,d,0x68362c);
  for(int i=0;i<4;i++)box(x,.01f+.002f*i,z,w-.12f-i*.11f,.002f,d-.12f-i*.11f,i%2?0x69372c:0x9c7756);
  for(float i=-w/2+.38f;i<w/2-.26f;i+=.22f)for(float j=-d/2+.38f;j<d/2-.26f;j+=.22f)
@@ -361,6 +363,7 @@ static void underlay(void){
    for(int i=-12;i<=12;i++)for(int j=-7;j<=7;j++){
     float u=i*.097f,v=j*.097f;
     if(sq(u/w)+sq(v/d)+.21f*sn(j*.96f+i*.72f)+.17f*sn(i*.76f)>ran(.76f,1.13f))continue;
+    tagFloor(x+u,z+v,.098f,.098f,WATER);
     box(x+u,.004f,z+v,.098f,.004f,.098f,tone(0x9aa9b8,.77f+.15f*sn(i*.74f-j*.46f)+ran(-.084f,.126f)));
    }
   }
@@ -369,6 +372,7 @@ static void underlay(void){
  perimeter();
 }
 static void cabin(float x){
+ tagFloor(x,1.606f,2.55f,2.57f,SILL);
  // Fixed shaft with a real open floor and a landing. Sliding leaves are dynamic.
  block(x,1.15f,2.74f,2.31f,1);
  box(x,.009f,1.22f,2.63f,.043f,2.05f,0x868b88);

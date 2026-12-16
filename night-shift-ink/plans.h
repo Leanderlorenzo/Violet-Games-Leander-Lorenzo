@@ -134,6 +134,7 @@ static void build(int floor){
  level=floor;baking=1;stride=MW;rows=MH;scale=SC;ox=MX;oy=MY;nr=countDoors=0;
  rng=43053+floor;
  memset(roof,0,sizeof roof);memset(scene,0,sizeof scene);memset(alt,0,sizeof alt);
+ materialFloor(floor);
  underlay();
  cabinX[0]=floor?(floor%2?2.55f:25.45f):-90;
  cabinX[1]=floor==LAST?-90:floor%2?25.45f:2.55f;

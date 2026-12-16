@@ -284,9 +284,14 @@ static void sequence(float dt){
  if(old<.32f&&action>=.32f)sound(CLOTH,.85f);
  float settle=beat.letGo+.048f;
  if(old<settle&&action>=settle)sound(SCUFF,variation==DIP?.61f:.39f);
- if(old<c-.126f&&action>=c-.126f)sound(SWISH,.8f);
+ // The rush of air ends at contact. The trailing sound waits for
+ // the follow-through pose, including any pause at the impact frame.
+ float lead=(c-beat.wind)*.71f;
+ if(old<c-lead&&action>=c-lead)airStroke(c-action);
  if(old<c&&action>=c)accent(f,side,0);
- if(old<c+.103f&&action>=c+.103f)accent(f,side,1);
+ if(old<c+.103f&&action>=c+.103f){
+  accent(f,side,1);sound(TRAILING,1);
+ }
  if(action>beat.end){
   me.pace=me.lean=0;victim=0;cooldown=.085f;
   if(tracked)plan(people[tracked].p);

@@ -83,7 +83,8 @@ static inline U moon(U c,int type,float close,int h){
  if(!h)return 0x070714;
  int l=(R(c)+G(c)*2+B(c))>>2;
  U dye=tintTable[type][l];
- float near=.739f+.373f*close;
+ // Dim only the ambient wash. Flashlights, characters and signs use separate passes.
+ float near=.89f*(.739f+.373f*close);
  if(h<=8204&&h>=8010){
   dye=tintTable[0][l];
   near*=.391f;

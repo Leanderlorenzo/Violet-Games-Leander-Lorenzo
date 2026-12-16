@@ -1,5 +1,5 @@
 enum {RUN,PAUSE,DOWN,UP,WIN};
-enum {FOOT,STEP,TAKE,SHOT,NOTICE,DING,OUCH,BEEP,SLIDE,FINISH,GRAB,THUD,HAUL,SWISH,CLOTH,SCUFF};
+enum {FOOT,STEP,TAKE,SHOT,NOTICE,DING,OUCH,BEEP,SLIDE,FINISH,GRAB,THUD,HAUL,SWISH,CLOTH,SCUFF,TRAILING,DOOR_OPEN,LATCH};
 static void sound(int id,float volume);
 static void silence(void);
 typedef struct{
@@ -7,6 +7,9 @@ typedef struct{
  float ang,pace,gait,idle,awareness,burst,hit,fall,tilt,lean,wait,lost,turn,floaty,signal;
  int count,way,dead,awake,kind,back,motion;
 } Actor;
+static void footstep(Actor*g,int foot,float run);
+static void landingSound(Actor*g);
+static void airStroke(float lead);
 static Actor people[12];
 #define me people[0]
 static int total,mode,hp,mark,downed,alarms,attempts,prevDown,prevAlarms,quiet,firstTap,tracked,touching;
@@ -185,8 +188,7 @@ static void walk(Actor*g,V old,float dt){
  // The heel settles just after the cycle begins when walking, earlier in a run.
  float settle=.986f+run*.169f;
  if((int)(g->gait+settle)!=(int)(prev+settle)&&!victim&&!g->dead&&speed>.41f){
-  if(g==&me){if(!stun&&mode==RUN)sound(FOOT,.099f+.051f*run);}
-  else if(dist(me.p,g->p)<5)sound(STEP,.122f*ease(dist(me.p,g->p),5,1));
+  footstep(g,(int)(g->gait+settle)&1,run);
  }
 }
 #include "action.h"
@@ -312,7 +314,7 @@ static void tick(float dt){
    if(i==victim&&i)rate=mix(.145f,rate,ease(action,beat.letGo-.119f,beat.letGo+.014f));
    g->fall=sat(g->fall+dt*rate);
    if(old<.79f&&g->fall>=.79f){
-    sound(THUD,.72f);shake=.032f;pool(add(g->p,mul(dir(g->tilt),.94f)));
+    landingSound(g);shake=.032f;pool(add(g->p,mul(dir(g->tilt),.94f)));
    }
   }
  }
@@ -321,10 +323,12 @@ static void tick(float dt){
    Door*d=doors+i;float gap=dist(me.p,d->pos);
    for(int k=1;k<total;k++)if(!people[k].dead)gap=min(gap,dist(people[k].p,d->pos)+.58f);
    if(gap<2.03f){
-    if(d->move==0&&dist(me.p,d->pos)<4.5f)sound(SLIDE,.36f);
+    if(d->move==0&&dist(me.p,d->pos)<4.5f)sound(DOOR_OPEN,.29f*ease(dist(me.p,d->pos),4.6f,.9f));
     d->wait=1.03f;
    }else d->wait-=dt;
+   float prior=d->move;
    d->move=sat(d->move+dt*(d->wait>0?3.17f:-1.47f));
+   if(prior>0&&!d->move&&dist(me.p,d->pos)<5)sound(LATCH,.26f*ease(dist(me.p,d->pos),5,1));
   }
   if(victim){
    sequence(dt);

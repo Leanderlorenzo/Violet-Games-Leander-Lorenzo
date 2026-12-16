@@ -217,12 +217,12 @@ static void clipCheck(void){
  puts("Ten distinct clips in four orientations passed grip, continuity, pause, contact, release and landing tests.");
 }
 static void soundCheck(void){
- reset(0,0);silence();mute=0;int start=channel;
+ reset(0,0);silence();mute=0;unsigned start=channel;
  me.p=P(10,10);me.gait=.007f;
  walk(&me,P(9.981f,10),1.f/60);
- assert(channel==start+1&&voices[start%16].vol<.11f);
+ assert(channel==start+1&&voices[start%POLYPHONY].vol<.11f);
  me.gait=.83f;walk(&me,P(9.942f,10),1.f/60);
- assert(channel==start+2&&voices[(start+1)%16].vol<.16f);
+ assert(channel==start+2&&voices[(start+1)%POLYPHONY].vol<.16f);
  stun=.21f;me.gait=.83f;walk(&me,P(9.942f,10),1.f/60);
  assert(channel==start+2);
  puts("Walk and run levels, no footsteps during stagger passed.");
