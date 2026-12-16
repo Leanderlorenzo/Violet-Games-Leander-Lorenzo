@@ -8,7 +8,7 @@ Violet uses the same turn control as the standalone build. The launcher calls `v
 
 - Tap a pursuer to bring it to the front. The white chevrons or bracket keys cycle through all 30 vehicles.
 - Tap **Day run** for **Night run** or tap again for daylight. The daytime convoy opens under a pale sky with dust blowing across the sand. The light warms over the first four seconds. The chase continues through a dust storm, deep blue night and dawn. A night start stays blue.
-- Tap the lead vehicle or the open sand on either side to launch. Tap for a small drift, hold to tighten the turn, slide across the middle to change sides and release to accelerate. Keyboard controls are Left and Right or A and D.
+- Tap the lead vehicle or the open sand on either side to launch. You get two seconds of open dunes before the first pursuers start closing from behind. Tap for a small drift, hold to tighten the turn, slide across the middle to change sides and release to accelerate. Keyboard controls are Left and Right or A and D.
 - Hold a drift for about half a second at speed. When **Release to boost** appears, let go. A short surge carries you past a flanker or adds force to a ram. A sharp countersteer cuts the boost short. Give the engine a few seconds between boosts.
 - Drive as far as you can. Distance in metres is your score. The garage shows your personal best. Progress is saved every 25 metres while setting a record and on pause or at the end of a run. Violet Arcade keeps its own record in this browser.
 - The two rows of white vanes show the same health reading. They empty from the tips toward the skull. Heavy impacts cost more than a scrape. Boosting protects the truck during a ram. Finish a boost at speed without taking damage to restore up to 3.5 points.

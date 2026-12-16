@@ -28,7 +28,14 @@ const controls = require('./controls.cjs')
     await p.waitForFunction(() => !!window.md)
     await p.evaluate(() => document.fonts.ready)
     await p.evaluate(() => md.idle(0.44))
-    await p.touchscreen.tap(67, 180)
+    const speaker = await p.evaluate(() => {
+      const c = md.pack.find((c) => c.id === 'doof')
+      const point = c.root.position.clone()
+      point.y += c.height * 0.74
+      point.project(md.camera)
+      return [((1 + point.x) * innerWidth) / 2, ((1 - point.y) * innerHeight) / 2]
+    })
+    await p.touchscreen.tap(...speaker)
     assert.equal(await p.evaluate(() => md.hero.id), 'doof')
     const stats = await p.evaluate((controls) => {
       for (let i = 0; i < md.lineup.length; i++) {
@@ -63,13 +70,31 @@ const controls = require('./controls.cjs')
         keys.set((at + frames) * 2, 0)
       }
       md.begin()
-      if (md.pack.length !== 0 || md.police.length !== 5) throw Error('Convoy was not released')
+      if (md.pack.length !== 0 || md.police.length !== 0) throw Error('Convoy was not released')
       const flashes = new Set()
       let peak = 0,
         streaks = 0
-      for (let tick = 0; tick < 120 * 5; tick++) {
+      let skyAtFive
+      for (let tick = 0; tick < 120 * 9; tick++) {
         if (keys.has(tick)) keys.get(tick) ? md.press(keys.get(tick)) : md.lift()
         md.advance()
+        if (
+          tick < 239 &&
+          (md.police.length || md.state.stats.shots || md.state.stats.collisions || md.state.health !== 1)
+        )
+          throw Error('Head start interrupted')
+        if (
+          tick === 239 &&
+          (md.police.length !== 5 ||
+            md.police.some(
+              (c) =>
+                (c.x - md.hero.x) * Math.sin(md.state.drive) -
+                  (c.z - md.hero.z) * Math.cos(md.state.drive) >
+                -12,
+            ))
+        )
+          throw Error('Pack did not enter behind at two seconds')
+        if (tick === 599) skyAtFive = md.uni.ochre.value
         if (tick % 2 === 0) {
           md.view(1 / 60)
           md.scene.traverseVisible((part) => {
@@ -82,8 +107,7 @@ const controls = require('./controls.cjs')
             throw Error('Trail budget exceeded')
         }
       }
-      const skyAtFive = md.uni.ochre.value
-      for (let i = 0; i < 120 * 6; i++) md.advance()
+      for (let i = 0; i < 120 * 2; i++) md.advance()
       md.view(1 / 60)
       if (!md.scene.getObjectByName('Windborne grit').visible || md.uni.gust.value <= 0.2)
         throw Error('Gust missing')
@@ -110,6 +134,10 @@ const controls = require('./controls.cjs')
       if (!md.hero.root.visible || md.state.health !== 1 || md.state.mode !== 'play' || clouds.visible)
         throw Error('Retry still wrecked')
 
+      for (let i = 0; i < 239; i++) md.advance()
+      if (md.police.length) throw Error('Missing head start on retry')
+      md.advance()
+      if (md.police.length !== 5) throw Error('Missing pursuit on retry')
       md.select(0)
       if (clouds.visible || trails.visible || md.uni.afterglow.value.w)
         throw Error('Effects remained after reset')

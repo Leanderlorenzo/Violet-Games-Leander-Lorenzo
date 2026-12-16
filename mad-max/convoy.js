@@ -62,8 +62,8 @@ export function procession() {
     const width = clamp((camera.aspect - 0.46) / 0.98)
     const tall = h.id === 'doof'
     const extra = clamp((h.W - 1) * 1.6)
-    const back = h.rear ? 1 : 0
-    const scale = mix(1.01, 1.47, width)
+    const back = h.rear ? 18.6 : 13.8
+    const scale = mix(1.64, 2.12, width)
     for (let i = -1; i < pack.length; i++) {
       const c = i < 0 ? h : pack[i],
         lead = i < 0
@@ -86,12 +86,13 @@ export function procession() {
       if (c.rear) surface(c.rear, level)
     }
     const len =
-      (h.bike ? 13.4 : 15.24 + 4.78 * extra + (tall ? 2.4 : 0)) +
+      (h.bike ? 15.36 : 17.55 + 5.27 * extra + (tall ? 2.85 : 0)) +
       width * 0.51 +
       Math.max(0, 0.45 / camera.aspect - 1) * 6
-    const alt = (h.bike ? 3.58 : 4.1 + 1.4 * extra + (tall ? 0.87 : 0)) + 0.128 * sin(0.86 * t)
+    const alt =
+      (h.bike ? 5.06 : 6.26 + 1.93 * extra + (h.rear ? 0.64 : tall ? 1.12 : 0)) + 0.128 * sin(0.86 * t)
     const yaw = 0.009 + 0.024 * sin(0.47 * t)
-    const pitch = Math.atan2(alt, len - h.L - 0.69) - 0.065
+    const pitch = Math.atan2(alt, len - h.L - 0.69) - 0.052
     camera.position.set(Math.sin(yaw) * len, h.y + alt, -Math.cos(yaw) * len)
     camera.lookAt(0, h.y + alt - Math.tan(pitch) * len, 0)
   }

@@ -82,6 +82,7 @@ let hazard, breakAt, gap, sideStep, charge, boost, cooldown, swing, horizon, ele
 let zoom = 0,
   zoomRate = 0,
   coverage = 0
+const headStart = 2
 const heavyPack = ['mack', 'blitz', 'digger', 'rhino', 'doof', 'carrier']
 let input = null,
   key = 0,
@@ -254,7 +255,7 @@ function reset(retry = false) {
   refit = true
   dial.reset()
   speed = 14.5
-  deploy = 2.19
+  deploy = headStart + 2.19
   stats = {
     gates: 0,
     boosts: 0,
@@ -311,11 +312,6 @@ function begin() {
   trailer(hero, 0)
   surface(hero)
   if (hero.rear) surface(hero.rear)
-  spawn('doof', 10.75, -12.6, 26)
-  spawn('giga', -5.7, -9.9, 24)
-  spawn('rock', 4.66, -4.93, 23)
-  spawn('peace', -9.64, -18.81, 25)
-  spawn('pole', 13.37, -34, 26)
   audioStart(hero)
   mode = 'play'
   age = t
@@ -788,11 +784,28 @@ function hunt(c, dt) {
   move(c, dt)
   return true
 }
+// Release from beyond the back edge of the shot after two seconds of
+// driving. The trailer and taller trucks have a more distant chase camera.
+// Each pair crosses into view under its own power, following the exit line.
+function launchPack() {
+  const tail = hero.rear ? hero.trailer.hitch + hero.trailer.L * 2 : 0
+  // The damped camera trails the heading on tight turns.
+  const bend = 12 * abs(wrap(drive - camA))
+  const start = 13.6 + tail + bend + (hero.id === 'doof' ? 5 : 0)
+  // Plymouth Rock is replaced by the longer War Rig when it is the lead.
+  spawn('rock', 4.73, -start - (hero.id === 'rock' ? 4.8 : 0), 31)
+  spawn('giga', -5.95, -start - 2.98, 32)
+  spawn('doof', 10.75, -start - 10.26, 31)
+  spawn('peace', -9.64, -start - 14.21, 31)
+  spawn('pole', 13.37, -start - 24.1, 32)
+  breakAt = distance + 121
+}
 function step(dt) {
   time += dt
   drivePlayer(dt)
   gap = max(0, gap - dt)
-  if (!hazard && distance > breakAt && police.length < 12) intercept()
+  if (!serial && time >= headStart - 1e-8) launchPack()
+  if (serial && !hazard && distance > breakAt && police.length < 12) intercept()
   const old = stats.pressure
   stats.pressure =
     1 + Number(distance > 138) + Number(distance > 338) + Number(distance > 693) + Number(distance > 1142)
@@ -983,7 +996,7 @@ function view(dt) {
   const rear = h.rear ? 1 : 0
   const aspect = clamp(0.53 / camera.aspect, 0.96, 1.44)
   const reach = zoom * (1 - 0.55 * ramp(0.64, 1.6, camera.aspect))
-  const focal = intro ? 54 : 59.8 + 6.2 * reach + 1.85 * driveKick + 2.25 * (1 - ramp(0, 0.84, time))
+  const focal = intro ? 61 : 59.8 + 6.2 * reach + 1.85 * driveKick + 2.25 * (1 - ramp(0, 0.84, time))
   if (camera.fov !== focal) {
     camera.fov = focal
     camera.updateProjectionMatrix()

@@ -15,7 +15,7 @@ float dune(vec2 q){
  float u=.046*q.y+.013*q.x+1.24*sin(.033*q.x-.007*q.y);
  float v=.024*q.x-.036*q.y+.78*sin(.043*q.y);
  float dunes=smoothstep(22.,114.,r)*(6.4+8.37*(sin(u)+.28*sin(2.*u+.7))+6.17*(sin(v)-.31*abs(sin(v+.45)))+2.7*cos(q.x*.066+q.y*.015))+smoothstep(112.,362.,r)*(13.+11.*cos(.021*q.x+.019*q.y));
- float mask=mix(1.,smoothstep(53.,83.,r),parade);
+ float mask=mix(1.,smoothstep(67.,96.,r),parade);
  if(ochre<=0.)return dunes*mask;
  // Tighter folded slip faces beyond the lineup. Tyres and chassis remain
  // seated on the same ground, and the extra ridges end behind the vehicles.
