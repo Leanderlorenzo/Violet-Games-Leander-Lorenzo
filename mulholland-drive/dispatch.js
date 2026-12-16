@@ -69,6 +69,7 @@ export function dispatcher(hero, police) {
   function release(i) {
     const c = police[i]
     c.root.removeFromParent()
+    restore(c)
     spare[c.unit].push(c)
     police.splice(i, 1)
   }

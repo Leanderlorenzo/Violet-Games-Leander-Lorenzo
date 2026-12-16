@@ -32,3 +32,12 @@ Gun Reload Sound Effects by BMacZero (Brian MacIntosh)
 https://opengameart.org/content/gun-reload-sound-effects
 CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
 Edited Foley with added movement and timing.
+
+Venice FM | After Windward
+Original composition, arrangement and mix for Mulholland Drive.
+Guitar-electric and bass-electric notes by Nicholaus P. Brosowsky,
+tonejs-instruments, CC BY 3.0. Edited, re-pitched, layered, filtered,
+and processed with delay, tremolo, saturation and stereo reverb.
+https://github.com/nbrosowsky/tonejs-instruments
+https://github.com/nbrosowsky/tonejs-instruments/blob/master/LICENSE.md
+https://creativecommons.org/licenses/by/3.0/

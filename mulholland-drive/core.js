@@ -17,6 +17,7 @@ export function group(p) {
   if (p) p.add(g)
   return g
 }
+export const feedbackScene = CROSSFIRE ? new T.Scene() : null
 export const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(22.4, 1, 0.5, 180)
 const random = rng(986),
@@ -826,8 +827,11 @@ export function setup(canvas) {
     let w = max(1, canvas.clientWidth),
       h = max(1, canvas.clientHeight)
     const scale =
-      min(devicePixelRatio, (mobile ? 1152 : 1560) / max(w, h), sqrt((mobile ? 615000 : 1460000) / (w * h))) *
-      quality
+      min(
+        devicePixelRatio,
+        (mobile ? 1152 : 1560) / max(w, h),
+        sqrt((mobile ? 615000 : 1460000) / (w * h)),
+      ) * quality
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     w = max(1, round(w * scale))
@@ -900,6 +904,12 @@ export function setup(canvas) {
     radiance(targets[2], targets[3], 0, 1.22)
     renderer.setRenderTarget(null)
     renderer.render(postScene, postCam)
+    // Keep confirmation colors independent of headlight and explosion bloom.
+    if (CROSSFIRE && feedbackScene.children.some((c) => c.visible)) {
+      renderer.autoClear = false
+      renderer.render(feedbackScene, camera)
+      renderer.autoClear = true
+    }
   }
   draw.adapt = adapt
   return draw

@@ -1,4 +1,7 @@
+import { ready, onAir } from './radio.js'
 import { dispatcher, gap, lane } from './dispatch.js'
+import { peel, stepScrap, velocityX, velocityZ, roof } from './debris.js'
+import { pavement } from './spray.js'
 import { pursuit, roll } from './crossfire.js'
 import {
   T,
@@ -135,6 +138,8 @@ function start() {
   $('help').textContent = 'Tap left or right to drift'
   if (DEBUG)
     window.md = {
+      radioReady: ready,
+      onAir,
       hero,
       city,
       police,
@@ -160,6 +165,8 @@ function start() {
       car,
       present,
       collision,
+      wreck,
+      aftershocks,
       resolveWalls,
       overlap,
       roadFrame,
@@ -422,9 +429,11 @@ let msg = (text, seconds = 0.8) => {
   ttl = seconds
 }
 function reset() {
+  if (CROSSFIRE) for (const c of [...police, ...traffic]) restore(c)
   for (let c of [...police, ...traffic, ...people]) c.root.removeFromParent()
   police.length = people.length = traffic.length = trace.length = 0
   random = rng(52)
+  if (CROSSFIRE) stepScrap(0, hero, true)
   simulateFX(0, true)
   start()
   acc =
@@ -475,7 +484,7 @@ function begin() {
   $('hud').classList.add('on')
   waves = cooling = 0
   roadName = ''
-  msg(locations[level][5], 1.62)
+  msg(CROSSFIRE && !level ? 'Venice FM' : locations[level][5], 1.62)
   stats = { horns: 0, rams: 0, turns: 0, slides: 0, poles: 0, people: 0, walls: 0, traffic: 0, police: 0 }
   combat?.begin(stats)
   pursuitDesk?.begin(stats)
@@ -559,7 +568,8 @@ function clearTouch() {
   pressed = key = dir = lockTime = 0
 }
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || mode === 'load' || (mode === 'end' && performance.now() - finishTime < 675)) return
+  if (e.button !== 0 || mode === 'load' || (mode === 'end' && performance.now() - finishTime < 675))
+    return
   e.preventDefault()
   if (mode === 'paused') {
     resume()
@@ -866,7 +876,7 @@ function wreck(c, other = hero) {
     side = dx * cos(c.a) + dz * sin(c.a) > 0 ? 1 : -1
   c.dent = end
   buckle(c, end, side)
-  looseWheel(c, end, side)
+  if (!CROSSFIRE) looseWheel(c, end, side)
   if (c.gate?.visible) {
     c.gate.visible = false
     burst(c.x, 0.7, c.z, 12, sin(drive) * speed, -cos(drive) * speed, false)
@@ -881,6 +891,13 @@ function wreck(c, other = hero) {
   c.rv = (random() > 0.5 ? 1 : -1) * (3 + random() * 2.3)
   c.dx = sin(c.a) * c.v * 0.7
   c.dz = -cos(c.a) * c.v * 0.7
+  if (CROSSFIRE) {
+    c.clearance = c.rebound = c.wallDelay = 0
+    c.dx += c.kickX || 0
+    c.dz += c.kickZ || 0
+    c.skid = 0
+    peel(c, end, side, 3, stats)
+  }
   c.pitch = -end * 0.123
   c.roll = side * 0.19
   c.kick = 3
@@ -896,6 +913,7 @@ function wreck(c, other = hero) {
 function tumble(c, dt) {
   c.dead -= dt
   if (CROSSFIRE && c.detonate > 0 && (c.detonate -= dt) <= 0) {
+    peel(c, c.breakEnd, c.breakSide, 4, stats)
     if (combat.fx.erupt(c.x, 1.15, c.z, c.dx * 0.67, c.dz * 0.67, c.type === 'police' ? 1.06 : 0.79))
       stats.explosions++
   }
@@ -910,22 +928,166 @@ function tumble(c, dt) {
   c.v *= drag
   c.roll *= drag
   c.kick *= drag
-  if (CROSSFIRE && c.flip) roll(c, dt)
-  else c.pitch = damp(c.pitch, 0.034 * c.dent, 6, dt)
-  for (let w of city.walls) {
-    if (city.dist(w, c.x, c.z) > 2.77) continue
-    let d = city.lateral(w, c.x, c.z),
-      speed = c.dx * w.uz - c.dz * w.ux
-    if (d < -1.42 || d > 2 || speed < 0) continue
-    c.dx -= speed * 1.39 * w.uz
-    c.dz += speed * 1.39 * w.ux
-    c.rv *= -0.37
+  if (CROSSFIRE) {
+    c.v = hypot(c.dx, c.dz)
+    c.rebound = max(0, c.rebound - dt)
   }
+  if (CROSSFIRE && c.flip) roll(c, dt, stats)
+  else c.pitch = damp(c.pitch, 0.034 * c.dent, 6, dt)
+  if (CROSSFIRE) wreckWalls(c, dt)
+  else
+    for (let w of city.walls) {
+      if (city.dist(w, c.x, c.z) > 2.77) continue
+      let d = city.lateral(w, c.x, c.z),
+        speed = c.dx * w.uz - c.dz * w.ux
+      if (d < -1.42 || d > 2 || speed < 0) continue
+      c.dx -= speed * 1.39 * w.uz
+      c.dz += speed * 1.39 * w.ux
+      c.rv *= -0.37
+    }
   if (random() < dt * 9)
     smoke(c.x - c.dent * 1.36 * sin(c.a), 1.04, c.z + c.dent * 1.36 * cos(c.a), 0, 0, true)
+  if (CROSSFIRE && c.dead <= 0 && hypot(c.x - hero.x, c.z - hero.z) < 12) c.dead = 0.001
   if (c.dead <= 0) {
     c.root.visible = false
     c.dead = -1
+  }
+}
+// Push every tick, even when the same pair is still touching. Only a new,
+// hard impulse makes a sound or breaks off more bodywork.
+function mass(c) {
+  if (c === hero) return 2.5
+  const m = c.unit === 2 ? 3.38 : c.unit === 1 ? 1.69 : c.r > 0.37 ? 1.36 : 1
+  return c.dead ? m * 0.71 : c.post ? m * 2 : m
+}
+function impulse(c, dx, dz, spin) {
+  if (c.dead) {
+    c.dx += dx
+    c.dz += dz
+    c.rv = clamp(c.rv + spin, -5.53, 5.53)
+  } else if (c === hero) {
+    const fore = dx * sin(drive) - dz * cos(drive)
+    speed = clamp(speed + fore * 0.57, 0, 22)
+    sideways = clamp(sideways + (dx * cos(drive) + dz * sin(drive)) * 0.77, -4.2, 4.2)
+  } else if (!c.post) {
+    const f = dx * sin(c.a) - dz * cos(c.a)
+    c.v = max(0, c.v + f * 0.85)
+    c.kickX = clamp((c.kickX || 0) + dx - sin(c.a) * f, -9, 9)
+    c.kickZ = clamp((c.kickZ || 0) + dz + cos(c.a) * f, -9, 9)
+    c.spinHit = clamp((c.spinHit || 0) + spin * 0.67, -2.17, 2.17)
+  }
+}
+function recontact(a, b, x, z) {
+  // Contact lies at the centre of the shared interval along the tangent.
+  const extent = (c, nx, nz) =>
+    abs(nx * cos(c.a) + nz * sin(c.a)) * c.W + abs(nx * sin(c.a) - nz * cos(c.a)) * c.L
+  const ra = extent(a, -z, x),
+    rb = extent(b, -z, x)
+  const offset = (a.x - b.x) * z - (a.z - b.z) * x
+  const ua = (max(-ra, offset - rb) + min(ra, offset + rb)) * 0.5,
+    ub = ua - offset
+  const dx = velocityX(b) - velocityX(a),
+    dz = velocityZ(b) - velocityZ(a)
+  const approach = dx * x + dz * z + clamp(ua * (a.dead ? a.rv : 0) - ub * (b.dead ? b.rv : 0), -4, 4)
+  if (approach <= 0) return
+  const ia = 1 / mass(a),
+    ib = 1 / mass(b),
+    ja = (2.62 * ia) / (a.L * a.L + a.W * a.W),
+    jb = (2.62 * ib) / (b.L * b.L + b.W * b.W)
+  const force = (approach * (approach > 2 ? 1.24 : 1)) / (ia + ib + ja * ua * ua + jb * ub * ub)
+  const friction = clamp((dx * z - dz * x) / (ia + ib), -force * 0.254, force * 0.254)
+  const fx = x * force + z * friction,
+    fz = z * force - x * friction
+  impulse(a, fx * ia, fz * ia, -ua * force * ja)
+  impulse(b, -fx * ib, -fz * ib, ub * force * jb)
+  if (approach < 2.36 || a.rebound > 0) return
+  a.rebound = 0.178
+  stats.rebounds++
+  const span = extent(a, x, z)
+  const px = a.x - x * span - z * ua,
+    pz = a.z - z * span + x * ua
+  if (b === hero) contact(a, -x, -z, approach)
+  else if (hypot(px - hero.x, pz - hero.z) < 18) bodyHit(clamp(approach * 0.051), 0.45)
+  burst(px, 0.54, pz, min(16, 5 + round(approach)), a.dx, a.dz)
+  if (approach > 6.8) peel(a, a.breakEnd, a.breakSide, 5, stats)
+  if (b !== hero && !b.dead && !b.post && approach > 8.3 && !(b.cool > 0)) {
+    b.cool = 0.68
+    b.stun = 0.38
+    if (b.type === 'police') b.hp -= approach > 15 ? 2 : 1
+    if (b.type !== 'police' || b.hp <= 0) wreck(b, a)
+    else peel(b, -1, x * cos(b.a) + z * sin(b.a) > 0 ? 1 : -1, 1, stats)
+  }
+}
+function aftershocks(dt) {
+  const cars = [hero, ...police, ...traffic].filter((c) => c.dead !== -1)
+  for (const c of cars) {
+    if (c.dead || c === hero || c.post) continue
+    if (c.kickX || c.kickZ || c.spinHit) {
+      c.x += dt * c.kickX
+      c.z += dt * c.kickZ
+      c.a += dt * c.spinHit
+      const grip = exp(-dt * 4.5)
+      c.kickX *= grip
+      c.kickZ *= grip
+      c.spinHit *= grip
+    }
+  }
+  // Each hull pair contributes momentum once per step. Subsequent passes
+  // propagate displacement through pile-ups without multiplying the impact.
+  for (let pass = 0; pass < 8; pass++) {
+    let deepest = 0
+    for (let j = 0; j < cars.length; j++)
+      for (let k = j + 1; k < cars.length; k++) {
+        const A = cars[j],
+          B = cars[k]
+        if (abs(A.x - B.x) > 6.4 || abs(A.z - B.z) > 6.4) continue
+        const a = B.dead ? B : A,
+          b = B.dead ? A : B
+        if ((a.dead && a.clearance > roof(b) + 0.08) || (b.dead && b.clearance > roof(a) + 0.08)) continue
+        const q = overlap(a, b)
+        if (!q) continue
+        const [x, z, d] = q
+        deepest = max(deepest, d)
+        const ia = 1 / mass(a),
+          ib = 1 / mass(b)
+        const push = max(0, d - 0.001) / (ia + ib)
+        a.x += x * ia * push
+        a.z += z * ia * push
+        b.x -= x * ib * push
+        b.z -= z * ib * push
+        if (pass === 0 && a.dead) recontact(a, b, x, z)
+      }
+    if (deepest < 0.003) break
+  }
+  stepScrap(dt, hero, false, cars, stats)
+}
+// The angled ends of a sliding shell catch the kerb or a building.
+function wreckWalls(c, dt) {
+  c.wallDelay = max(0, (c.wallDelay || 0) - dt)
+  for (const wall of city.walls) {
+    if (city.dist(wall, c.x, c.z) > 3.45) continue
+    const nx = wall.uz,
+      nz = -wall.ux
+    const normal = sin(c.a) * nx - cos(c.a) * nz
+    const radius = c.W * abs(cos(c.a) * nx + sin(c.a) * nz) + (c.L - 0.15) * abs(normal)
+    const d = city.lateral(wall, c.x, c.z)
+    if (d > 1.06 || d + radius <= 0) continue
+    const u = city.along(wall, c.x, c.z)
+    if (u < -0.52 || u > wall.len + 0.52) continue
+    const move = min(0.31, d + radius)
+    c.x -= nx * move
+    c.z -= nz * move
+    const closing = c.dx * nx + c.dz * nz
+    if (closing <= 0) continue
+    c.dx -= closing * 1.34 * nx
+    c.dz -= closing * 1.34 * nz
+    c.rv = clamp(-c.rv * 0.41 + normal * (cos(c.a) * nx + sin(c.a) * nz) * closing * 0.32, -4.2, 4.2)
+    if (closing > 4.3 && !c.wallDelay) {
+      c.wallDelay = 0.38
+      burst(c.x + nx * radius, 0.58, c.z + nz * radius, 9, c.dx, c.dz)
+      peel(c, c.breakEnd, c.breakSide, 5, stats)
+      if (hypot(c.x - hero.x, c.z - hero.z) < 16) bodyHit(0.4, 0.55)
+    }
   }
 }
 function separateWrecks() {
@@ -954,7 +1116,7 @@ function separateWrecks() {
 function overlap(c, b, tol = 0) {
   const dx = c.x - b.x,
     dz = c.z - b.z
-  if (dx * dx + dz * dz > 36) return null
+  if (dx * dx + dz * dz > (CROSSFIRE ? 43 : 36)) return null
   let ca = cos(c.a),
     sa = sin(c.a),
     cb = cos(b.a),
@@ -1022,6 +1184,11 @@ function contact(c, nx, nz, closing) {
   if (f > 0.159)
     burst(x, 0.53, z, round(4 + f * 11), sin(drive) * speed + nx * 4, -cos(drive) * speed + nz * 4)
   if (f > 0.57) smoke(x, 0.52, z, nx * 4, nz * 4, false)
+  if (CROSSFIRE && closing > 5.1) {
+    const side = nx * cos(c.a) + nz * sin(c.a) > 0 ? 1 : -1
+    if (!c.dead) peel(c, sin(c.a) * nx - cos(c.a) * nz > 0 ? -1 : 1, side, 1, stats)
+    if (closing > 8.4) peel(hero, fore > 0 ? 1 : -1, across > 0 ? -1 : 1, 1, stats)
+  }
   hit = max(hit, 0.18 + 0.49 * f)
   impact(0.28 + f * 0.52, true)
   bodyHit(f, abs(across))
@@ -1044,7 +1211,12 @@ function ram(c, x, z, closing) {
   c.v *= 0.6
   const mate = police.find(
     (p) =>
-      p !== c && !p.dead && !p.post && !p.breaking && p.stun <= 0 && hypot(p.x - hero.x, p.z - hero.z) < 24,
+      p !== c &&
+      !p.dead &&
+      !p.post &&
+      !p.breaking &&
+      p.stun <= 0 &&
+      hypot(p.x - hero.x, p.z - hero.z) < 24,
   )
   // If only one cruiser is left it can still cut in after it recovers.
   const pursuer = mate || c
@@ -1204,7 +1376,10 @@ function collision(c) {
   let f = clamp(closing * 0.065)
   let side = x * cos(drive) + z * sin(drive)
   drive += side * f * 0.091
-  speed = max(min(5.42, speed), speed - max(0, -player) * 0.256 + min(1.336, closing * 0.26) * max(0, behind))
+  speed = max(
+    min(5.42, speed),
+    speed - max(0, -player) * 0.256 + min(1.336, closing * 0.26) * max(0, behind),
+  )
   if (pol) {
     c.cool = 0.96
     c.stun = 0.55
@@ -1436,7 +1611,14 @@ function spawnTraffic() {
 }
 let hornAt = 0
 function reactToPlayer(c, d) {
-  if (time < hornAt || time < (c.hush || 0) || d < 1.5 || d > 13.6 || c.dead || (c.v < 0.1 && speed < 2.8))
+  if (
+    time < hornAt ||
+    time < (c.hush || 0) ||
+    d < 1.5 ||
+    d > 13.6 ||
+    c.dead ||
+    (c.v < 0.1 && speed < 2.8)
+  )
     return
   const x = hero.x - c.x,
     z = hero.z - c.z,
@@ -1473,6 +1655,7 @@ function trafficAI(dt) {
       d = hypot(c.x - hero.x, c.z - hero.z)
     if (c.dead < 0 || d > 52) {
       c.root.removeFromParent()
+      if (CROSSFIRE) restore(c)
       traffic.splice(i, 1)
       continue
     }
@@ -1558,9 +1741,26 @@ function life(dt) {
       a.fall += dt
       a.x += a.vx * dt
       a.z += a.vz * dt
-      a.vx *= exp(-dt * 3.3)
-      a.vz *= exp(-dt * 3.3)
-      a.y = 0.173 + max(0, a.fall * (4.152 - 7.2 * a.fall))
+      if (CROSSFIRE) {
+        a.vy -= 16.4 * dt
+        a.y += a.vy * dt
+        a.heading += a.spin * dt
+        a.spin *= exp(-dt * (a.bounced ? 7.3 : 1.6))
+        const floor = 0.165 + (a.y < 0.4 ? pavement(a.x, a.z) : 0)
+        if (a.y < floor && a.vy < 0) {
+          if (!a.bounced && a.vy < -2.8) combat.fx.shards(a.x, floor, a.z, a.vx, a.vz, 0, true)
+          a.bounced = true
+          a.y = floor
+          a.vy = a.vy < -2 ? -a.vy * 0.234 : 0
+        }
+        const drag = exp(-dt * (a.bounced ? 6.25 : 1.94))
+        a.vx *= drag
+        a.vz *= drag
+      } else {
+        a.vx *= exp(-dt * 3.3)
+        a.vz *= exp(-dt * 3.3)
+        a.y = 0.173 + max(0, a.fall * (4.152 - 7.2 * a.fall))
+      }
       if (a.fall > 1.87) a.gone = true
       continue
     }
@@ -1570,12 +1770,20 @@ function life(dt) {
       a.panic = 1.27
       let side = dx * a.u + dz * a.az
       a.sign = (side < 0 ? -1 : 1) * (a.officer && d > 6 ? -1 : 1)
-      if (abs(u) < 1.169 && f < 2.65 && f > -0.78) {
+      if (abs(u) < 1.169 && f < 2.65 && f > -0.78 && (!CROSSFIRE || speed > 1.36)) {
         a.fall = 0
         a.vx = sin(drive) * speed * 0.71
         a.vz = -cos(drive) * speed * 0.71
         a.y = 0.21
-        if (CROSSFIRE && speed > 3) combat.fx.shards(a.x, 0.56, a.z, a.vx, a.vz)
+        if (CROSSFIRE) {
+          const side = clamp(u, -1, 1),
+            kick = side * min(5, speed * 0.36)
+          a.vx += cos(drive) * kick
+          a.vz += sin(drive) * kick
+          a.vy = clamp(0.26 * speed, 1.16, 5.27)
+          a.spin = side * (1.41 + 0.139 * speed)
+          if (speed > 3) combat.fx.shards(a.x, 0.67, a.z, a.vx, a.vz, side)
+        }
         stats.people++
         impact(0.124)
         continue
@@ -1628,7 +1836,8 @@ function step(dt) {
   trafficAI(dt)
   heat = policeAI(dt)
   combat?.step(dt, slip, stats, camA, msg)
-  separateWrecks()
+  if (CROSSFIRE) aftershocks(dt)
+  else separateWrecks()
   engine(dt, oldX, oldZ)
   hero.v = speed
   life(dt)
@@ -1679,7 +1888,8 @@ function stopClock() {
 }
 function wake(redraw = false) {
   if (redraw) paint = true
-  if (!raf && !document.hidden && !offscreen && !lost && mode !== 'load') raf = requestAnimationFrame(frame)
+  if (!raf && !document.hidden && !offscreen && !lost && mode !== 'load')
+    raf = requestAnimationFrame(frame)
 }
 // Fixed simulation cadence keeps arcs and tyre slip identical across refresh rates.
 function frame(now) {

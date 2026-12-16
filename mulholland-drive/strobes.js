@@ -1,4 +1,20 @@
-import { T, scene, camera, Build, group, mesh, uni, PI, cos, sin, clamp, exp, max, min } from './core.js'
+import {
+  T,
+  feedbackScene,
+  scene,
+  camera,
+  Build,
+  group,
+  mesh,
+  uni,
+  PI,
+  cos,
+  sin,
+  clamp,
+  exp,
+  max,
+  min,
+} from './core.js'
 import { smoke } from './effects.js'
 
 // Each lobe has a triangular core and an irregular shell. Twist the outer
@@ -26,6 +42,7 @@ export function flame(parent, i) {
   return o
 }
 export function strobes(h) {
+  const finish = confirmations()
   const parent = group(h.rider.tip)
   parent.scale.setScalar(1.134)
   const jets = Array.from({ length: 6 }, (_, i) => flame(parent, i))
@@ -66,6 +83,7 @@ export function strobes(h) {
     hitId = -1,
     age = 1
   function reset() {
+    finish.reset()
     tick = serial = 0
     hitId = -1
     age = 1
@@ -76,11 +94,13 @@ export function strobes(h) {
   reset()
   return {
     reset,
+    confirm: finish.add,
     draw(dt, s) {
       if (!s) {
         reset()
         return
       }
+      finish.draw(dt)
       const a = uni.flare.value,
         b = uni.strike.value
       if (serial !== s.count) {
@@ -122,7 +142,7 @@ export function strobes(h) {
           streak.visible = true
         }
       }
-      const duration = s.mark?.down ? 0.278 : 0.192
+      const duration = 0.163
       marker.visible = !!s.mark && age < duration
       if (marker.visible) {
         const { car, dx, dz, down, hp } = s.mark
@@ -138,6 +158,7 @@ export function strobes(h) {
         previous = car
         localX += (dx * 0.63 - localX) * lag
         localZ += ((dz - 1.45) * 0.5 - localZ) * lag
+        marker.visible = !down
         marker.position.set(
           car.x + localX * w - localZ * q,
           car.aircraft ? car.y + 0.61 : car.unit ? 1.91 : 1.31,
@@ -148,23 +169,95 @@ export function strobes(h) {
         marker.quaternion.copy(camera.quaternion)
         const size = clamp(camera.position.distanceTo(marker.position) / 84, 0.72, 1.32)
         const snap = 1 - clamp(age / 0.054)
-        const pop = down ? 1.28 + 0.24 * sin(PI * u) : 1.06
+        const pop = 1.09
         marker.scale.setScalar(size * pop)
         const exit = clamp((u - 0.57) / 0.43)
-        const spread = 0.135 + 0.157 * snap * snap + exit * exit * (down ? 0.46 : 0.123)
+        const spread = 0.135 + 0.157 * snap * snap + exit * exit * 0.123
         const remain = Math.ceil(hp * 4)
         for (let i = 0; i < 4; i++) {
           const { piece, tip, x, y } = arms[i]
           piece.position.set(x * spread, y * spread, 0)
           piece.scale.set((1.02 + 0.19 * snap) * (1 - exit ** 3), 1 - exit ** 2, 1 - exit ** 2)
-          tip.visible = down || i < remain
+          tip.visible = i < remain
           if (tip.visible) {
-            const r = spread + 0.42 + (down ? 0.46 * u : 0)
+            const r = spread + 0.42
             tip.position.set(x * r, y * r, 0)
-            tip.scale.setScalar(down ? 1.22 * (1 - u ** 2) : 1 - exit ** 2)
+            tip.scale.setScalar(1 - exit ** 2)
           }
         }
       } else previous = null
+    },
+  }
+}
+
+// The red break is a separate world-space effect. A new white hit cannot
+// replace it, and the hot core of the explosion cannot erase its outline.
+function confirmations() {
+  const outline = new Build(),
+    red = new Build(),
+    flecks = new Build()
+  for (let i = 0; i < 4; i++) {
+    const a = PI * (0.25 + i * 0.5),
+      p = (r) => [r * cos(a), r * sin(a), 0]
+    outline.tube(p(0.064), p(0.789), 0.11, 0.158, 0x25060b, 0, 6)
+    red.tube(p(0.117), p(0.734), 0.065, 0.102, 0xff1723, 0, 6)
+    flecks.tube(p(0.858), p(1.037), 0.084, 0.033, 0xff3631, 0, 5)
+  }
+  const material = new T.ShaderMaterial({
+    vertexShader: `attribute vec3 tint; varying vec3 ink;void main(){ink=tint;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec3 ink;void main(){gl_FragColor=vec4(ink,1.);}`,
+    depthWrite: false,
+    depthTest: false,
+    transparent: true,
+    side: T.DoubleSide,
+  })
+  material.forceSinglePass = true
+  const geos = [outline.geo(), red.geo(), flecks.geo()]
+  const slots = Array.from({ length: 3 }, () => {
+    const node = group(feedbackScene)
+    node.name = 'Red confirmation'
+    node.renderOrder = 200
+    const parts = geos.map((g, i) => {
+      const m = mesh(g, node, material)
+      m.layers.set(3)
+      m.renderOrder = 200 + i
+      return m
+    })
+    return { node, parts }
+  })
+  let cursor = 0
+  return {
+    reset() {
+      for (const q of slots) q.node.visible = false
+    },
+    add(car) {
+      const q = slots[cursor++ % slots.length]
+      q.node.visible = true
+      q.age = 0
+      q.car = car
+    },
+    draw(dt) {
+      for (const q of slots) {
+        if (!q.node.visible) continue
+        const { node, parts, car } = q
+        const u = q.age / 0.429
+        q.age += dt
+        if (u >= 1) {
+          node.visible = false
+          continue
+        }
+        const lift = car.aircraft ? car.y + 0.42 : (car.unit ? 1.84 : 1.4) + min(1, car.y || 0)
+        node.position.set(car.x, lift + 0.48 * u, car.z)
+        node.quaternion.copy(camera.quaternion)
+        const size = camera.position.distanceTo(node.position) * Math.tan((camera.fov * PI) / 360) * 0.046
+        const punch = 1 - clamp(u / 0.187),
+          exit = clamp((u - 0.65) / 0.35)
+        node.scale.setScalar(
+          size * (1 + 0.43 * punch ** 2 + 0.089 * sin(PI * clamp(u / 0.57))) * (1 - exit ** 2),
+        )
+        parts[2].visible = u < 0.39
+        parts[2].scale.setScalar(0.87 + 1.54 * u)
+      }
     },
   }
 }

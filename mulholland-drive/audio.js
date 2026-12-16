@@ -1,5 +1,6 @@
 import { soundBank } from './reports.js'
-let playReport
+import { station, confirmation } from './radio.js'
+let playReport, duck, stamp
 import { clamp, TAU, min, max, sin, abs } from './core.js'
 let silenceTimer, ac, out, bass, drive, buzz, road, rub, siren, band, buffer, brake
 function generator(shape, freq, level, filter = 'lowpass', hz = 390, q = 0.72, bus = out) {
@@ -26,6 +27,7 @@ function generator(shape, freq, level, filter = 'lowpass', hz = 390, q = 0.72, b
 export function audioStart() {
   clearTimeout(silenceTimer)
   if (ac) {
+    out.gain.setTargetAtTime(0.53, ac.currentTime, 0.04)
     ac.resume()
     return
   }
@@ -38,7 +40,11 @@ export function audioStart() {
   out = ac.createGain()
   out.gain.value = 0.58
   out.connect(limiter)
-  if (CROSSFIRE) playReport = soundBank(ac, stereo)
+  if (CROSSFIRE) {
+    playReport = soundBank(ac, stereo)
+    stamp = confirmation(ac)
+    duck = station(ac, out)
+  }
   buffer = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate)
   let a = buffer.getChannelData(0)
   for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1
@@ -198,26 +204,27 @@ export function replySound(pan, unit, distance) {
 }
 export function ping(n, pan, final) {
   if (!ac) return
-  const t = ac.currentTime,
-    p = stereo(pan)
+  const t = ac.currentTime
   if (final) {
-    for (let i = 0; i < 7; i++) {
-      const o = generator('noise', 0, 0.0001, 'bandpass', 1340 + i * 540, 2.4, p)
-      const at = t + 0.042 + i * 0.038 + 0.015 * sin(n + i)
-      o.gain.setValueAtTime(0.0001, at)
-      o.gain.exponentialRampToValueAtTime(0.282 - i * 0.024, at + 0.003)
-      o.gain.exponentialRampToValueAtTime(0.0001, at + 0.103)
-      o.osc.stop(at + 0.11)
-    }
+    duck?.()
+    const src = ac.createBufferSource(),
+      level = ac.createGain()
+    src.buffer = stamp
+    src.playbackRate.value = 1 + 0.018 * sin(n * 1.77)
+    level.gain.value = 0.92
+    src.connect(level).connect(stereo(pan * 0.41))
+    src.start()
+    return
   }
-  const tone = final ? 720 : 1127 + 131 * sin(n * 4.2)
+  const p = stereo(pan)
+  const tone = 1127 + 131 * sin(n * 4.2)
   for (const [shape, hz, amp, dur] of [
-    ['noise', 0, final ? 0.36 : 0.2, 0.092],
+    ['noise', 0, 0.2, 0.092],
     ['sine', tone, 0.052, 0.109],
     ['triangle', tone * 1.69, 0.031, 0.07],
   ]) {
     const o = generator(shape, hz, amp, 'bandpass', hz || 3600, hz ? 0.95 : 1.43, p)
-    if (o.f) o.f.exponentialRampToValueAtTime(hz * (final ? 0.43 : 0.87), t + dur)
+    if (o.f) o.f.exponentialRampToValueAtTime(hz * 0.87, t + dur)
     o.gain.exponentialRampToValueAtTime(0.0001, t + dur)
     o.osc.stop(t + dur + 0.013)
   }

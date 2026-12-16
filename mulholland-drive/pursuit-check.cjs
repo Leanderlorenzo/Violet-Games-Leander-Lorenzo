@@ -32,7 +32,8 @@ const assert = require('node:assert/strict')
     })
     const frames = [
       1.09, 1.32, 4.18, 6.67, 9.9, 13.6, 16.6, 17.78, 18.6, 19.6, 20.6, 22.8, 25.06, 28.15, 29.55, 31.24,
-      33.6, 35.48, 37.42, 39.7, 43.3, 45.43, 46.84, 48.5, 50.85, 53.95, 56.4, 58.72, 61.7, 64.5,
+      33.6, 35.48, 37.42, 39.7, 43.3, 45.43, 46.84, 48.5, 50.85, 53.95, 56.4, 58.72, 61.7, 64.5, 67.25,
+      70,
     ]
     for (let j = 0; j < frames.length; j++) {
       let status = await p.evaluate((time) => {
@@ -46,6 +47,8 @@ const assert = require('node:assert/strict')
             [2348, 1, 8],
             [2819, -1, 8],
             [2895, -1, 8],
+            // Slip past the armored truck before the wrecks pin us at the crossing.
+            [3340, 1, 13],
             [3618, 1, 8],
             [3694, -1, 8],
           ]) {

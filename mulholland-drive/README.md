@@ -14,7 +14,11 @@ Crossfire is the default Arcade game. [Mulholland · Classic](https://violet-pho
 
 [Launch Crossfire in Arcade](https://violet-phone-studio.leanderlorenzo.chatgpt.site/?app=crossfire&intro=0) or [open the standalone game](https://violet-phone-studio.leanderlorenzo.chatgpt.site/crossfire/). The two editions share the same driving controls, map and stall rule. They store best distances separately.
 
-The passenger turns and fires in short automatic bursts when patrol cars are in view behind the convertible. She starts with a compact automatic, ducks down to reload, then occasionally changes to a slower, heavier alternate. The hands, sound cues and flashes follow the same animation clock. She switches back on her own. A white marker contracts at each impact. Its four small outer ticks disappear as the cruiser loses health. The last hit sends the marker outward. Watch for dents, failing lights and smoke. Badly damaged cruisers catch fire, skid and roll. The flames cast light on the street and trail sparks and smoke as the car moves. Individual units join from behind while the chase continues. Police officers lean out of the cruisers and return fire. A hit rocks the car and throws sparks. There is no health bar for the player. This edition includes repeated flashes, explosions and brief blood effects when the car hits a pedestrian.
+The passenger turns and fires in short automatic bursts when patrol cars are in view behind the convertible. She starts with a compact automatic, ducks down to reload, then occasionally changes to a slower, heavier alternate. The hands, sound cues and flashes follow the same animation clock. She switches back on her own. A white marker contracts at each impact. Its four small outer ticks disappear as the cruiser loses health. When the passenger disables a police vehicle, the marker snaps red and a short metallic double strike cuts through the radio. A crash alone leaves this cue silent. Watch for dents, failing lights and smoke. Badly damaged cruisers catch fire, skid and roll. The flames cast light on the street and trail sparks and smoke as the car moves. Individual units join from behind while the chase continues. Police officers lean out of the cruisers and return fire. A hit rocks the car and throws sparks. There is no health bar for the player. This edition includes repeated flashes, explosions and brief blood effects when the car hits a pedestrian.
+
+Wrecks keep moving, transfer momentum and can block a lane. Watch for spinning wheels, torn doors and hoods, bouncing light bars and broken glass. The direction and speed of an impact determine how droplets travel and settle on the road or curb. Tires can lift them again.
+
+Venice FM tunes in on the first tap. Its two-minute original track *After Windward* pairs electric guitar and bass with soft keys, brushed drums and strings. It loops locally and follows the game’s pause and resume controls.
 
 Watch the direction in the roadblock warning and take the clear side. An impact at speed can break a barricade and slow the car. A well-timed drift through a junction onto a different street can lose the pursuit. The stars dim and the sirens recede. Watch for a parked cruiser that switches on its lights as you pass. The next pursuit continues at the distance you earned.
 
@@ -87,6 +91,8 @@ The build updates `index.html` with Crossfire and writes both editions into `dis
 - `dispatch.js` manages wanted levels and a pool of replacement vehicles. `stars.css` styles the wanted display. `armor.js` builds interceptor and armored vehicle bodywork. `air.js` models the helicopter, flight paths, moving lights and rotors.
 - `breakaway.js` manages completed turns, idle cruisers and roadblocks. `officer.js` animates police passengers. `pyro.js` handles explosions and impact particles.
 - `audio.js` mixes the engine, tires, horns, sirens, helicopter, impacts and dispatch cues. `reports.js` layers field recordings, Foley and synthesized tones. Four firing voices and three transition cues each have six variations. Each shuffles independently. Position, distance and the spacing of each burst affect the mix. The game decodes `cuts.json` locally.
+- `debris.js` releases the deformed body panels tagged in `actors.js` and simulates up to 52 loose parts. `spray.js` uses one instanced mesh for up to 192 droplets.
+- `radio.js` handles tuning, looping and the takedown cue. The finished recording in `venice.js` is bundled in the game. To render it again, install NumPy, SciPy and FFmpeg and run `python3 venice.py --fetch`. Supply `--raw <directory>` for cached samples or `--wav session.wav` for a stereo master. Sample credits are in `NOTICES.txt`.
 - `shell.html` provides the viewport, title and in-game text. `build.cjs` bundles the release.
 
 ## Mobile build and Arcade integration
@@ -116,6 +122,7 @@ The tests use Google Chrome and Playwright WebKit. Run `npx playwright install w
 - `node mix-check.cjs` checks all 42 sounds and playback order across 1,260 triggers. Run `node cadence.cjs crossfire` with the test fixture to check interruptions, animation timing, return to the starting pose, and vehicle positions. `node poses.cjs` captures the passenger close up.
 - `node pursuit-check.cjs` drives through the five levels, checks the number of stars, the single helicopter and its damage, vehicle types and restart in Chrome. Add `wk` to run it in WebKit. `node route-find.cjs` compares steering sequences. `node playtime.cjs` sends touch events and logs frame intervals in real time.
 
+- `node impact-check.cjs` tests momentum transfer, loose panels, droplet movement, red confirmations, stereo playback and a clean restart in Chrome and WebKit.
 - `node event-check.cjs` checks the parked patrol response, roadblocks, officer animation, explosions, and a staged pedestrian collision. `node corner.cjs` compares exits from three starts.
 
 Only the fixtures expose simulation controls.

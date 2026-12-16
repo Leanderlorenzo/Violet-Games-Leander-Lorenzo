@@ -1,3 +1,4 @@
+import { peel } from './debris.js'
 import { officer } from './officer.js'
 import { pyro } from './pyro.js'
 import { airSupport } from './air.js'
@@ -56,6 +57,11 @@ export function pursuit(h, police, wreck) {
       alternateShots: 0,
       shots: 0,
       hits: 0,
+      confirmations: 0,
+      pieces: 0,
+      ricochets: 0,
+      rebounds: 0,
+      glass: 0,
       fires: 0,
       rollovers: 0,
       bursts: 0,
@@ -137,6 +143,10 @@ export function pursuit(h, police, wreck) {
     s.hitId++
     const hp = clamp(1 - c.scars / limit)
     s.mark = { car: c, dx, dz, down, hp }
+    if (down) {
+      lights.confirm(c)
+      stats.confirmations++
+    }
     if (c.aircraft) {
       burst(x, c.y, z, 8, 0, 0)
       ping(s.count, 0.1, down)
@@ -157,6 +167,7 @@ export function pursuit(h, police, wreck) {
       if (stage > (c.stage || 0)) {
         c.stage = stage
         buckle(c, -1, side, stage === 1 ? 0.31 : 0.61)
+        peel(c, -1, side, stage, stats)
         smoke(x, 1.16, z, 0, 0, true)
         impact(0.276, true)
       }
@@ -252,7 +263,12 @@ export function pursuit(h, police, wreck) {
         rear = z * cos(h.a) - x * sin(h.a)
       az = PI - atan2(across, rear)
     }
-    s.elevation = damp(s.elevation, c?.aircraft ? atan2(c.y - 1.6, hypot(c.x - h.x, c.z - h.z)) : 0, 10, dt)
+    s.elevation = damp(
+      s.elevation,
+      c?.aircraft ? atan2(c.y - 1.6, hypot(c.x - h.x, c.z - h.z)) : 0,
+      10,
+      dt,
+    )
     s.lift = damp(s.lift, c ? 1 : 0.14, c ? 5 : 2.3, dt)
     // Blend across the azimuth seam while tracking a crossing aircraft.
     az = s.yaw + wrap(az - s.yaw)
@@ -289,7 +305,7 @@ export function pursuit(h, police, wreck) {
   return { reset, begin, step, view, fx }
 }
 
-export function roll(c, dt) {
+export function roll(c, dt, stats) {
   const f = c.flip
   f.age += dt
   const duration = f.full ? 0.913 : 0.659
@@ -297,7 +313,9 @@ export function roll(c, dt) {
   const elapsed = max(0, f.age - duration - f.windup)
   const spin = f.total * (t + 0.061 * sin(PI * t))
   const settle = sin(21 * elapsed) * exp(-7.5 * elapsed)
+  const previous = c.bank || 0
   c.bank = f.dir * (spin + 0.246 * settle)
+  c.rollRate = (c.bank - previous) / dt
   const height = (f.full ? 1.36 : 0.875) * 4 * t * (1 - t)
   // Rotate about the car's mass centre. The lowest point on the
   // body limits the suspension height when the roof touches down.
@@ -305,11 +323,13 @@ export function roll(c, dt) {
     b = sin(c.bank)
   const center = c.unit === 2 ? 1.05 : c.unit === 1 ? 0.945 : 0.738
   const contact = (c.W - 0.05) * abs(b) + center * abs(a)
-  c.y = max(contact, center + height + abs(settle) * 0.34) - center * a
+  c.clearance = max(0, center + height + abs(settle) * 0.34 - contact)
+  c.y = contact + c.clearance - center * a
   c.pitch = damp(c.pitch, -0.094 * sin(t * TAU) + 0.064 * settle, 17, dt)
   c.roll *= exp(-dt * 9)
   if (t >= 1 && !f.landed) {
     f.landed = true
+    peel(c, c.breakEnd, c.breakSide, 5, stats)
     c.rv *= -0.43
     c.dx *= 0.63
     c.dz *= 0.63

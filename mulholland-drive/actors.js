@@ -33,6 +33,12 @@ const carCache = new Map()
 function body(type, paint) {
   const key = type + paint
   if (carCache.has(key)) return carCache.get(key)
+  // A panel can cross many strips and share an edge with its neighbours.
+  // Keep the index ranges with the model so a wreck sheds its own finish.
+  const panels = {}
+  function mark(label, start) {
+    if (CROSSFIRE) (panels[label] ??= []).push([start, b.ii.length])
+  }
   const b = new Build(),
     open = type == 'hero',
     heavy = CROSSFIRE && type === 'armor',
@@ -98,6 +104,7 @@ function body(type, paint) {
             P[1],
           ]
         }
+        const lid = b.ii.length
         let first = row(a, z0),
           last = row(p, z)
         for (let j = 0; j < 5; j++) {
@@ -115,7 +122,9 @@ function body(type, paint) {
             0.99,
           )
         }
+        mark(front ? 'hood' : 'trunk', lid)
       }
+      const flank = b.ii.length
       for (let j = front || back ? 1 : 0; j < 6; j++) {
         let c = cop && z0 >= -0.94 && z <= 1.02 && j > 0 ? 0xd1cfc4 : paint
         b.q(
@@ -129,6 +138,7 @@ function body(type, paint) {
           j > 2 ? 0.94 : 1.045,
         )
       }
+      if (z0 >= -0.94 && z <= 1.02) mark('door' + side, flank)
     }
     if (open) {
       for (let j = 0; j < 8; j++) {
@@ -168,10 +178,13 @@ function body(type, paint) {
       )
       if (z > -0.94) b.box(x * 1.024, H - 0.153, z - 0.135, 0.043, 0.038, 0.184, chrome, 8)
     }
+    const mirror = b.ii.length
     b.box(side * (W + 0.062), H + 0.029, -0.751, 0.218, 0.08, 0.121, trim, 3)
     b.box(side * (W + 0.105), H + 0.066, -0.745, 0.15, 0.081, 0.102, open ? chrome : paint, 3)
     b.box(side * (W + 0.105), H + 0.068, -0.688, 0.12, 0.06, 0.012, 0x666668, 8)
+    mark('mirror' + side, mirror)
     if (cop) {
+      const badge = b.ii.length
       b.tube(
         [side * (W + 0.005), 0.645, -0.41],
         [side * (W + 0.028), 0.645, -0.41],
@@ -182,6 +195,7 @@ function body(type, paint) {
         7,
       )
       b.box(side * (W + 0.026), 0.59, 0.52, 0.025, 0.088, 0.634, 0x2a2b34)
+      mark('door' + side, badge)
     }
   }
   b.box(0, 0.48, 0, W * 1.58, 0.54, L * 2 - 0.06, rubber)
@@ -189,9 +203,20 @@ function body(type, paint) {
     let y = deck(L),
       z = L * s
     b.box(0, (y + 0.2) * 0.5, z - s * 0.052, W * 2 - 0.155, y - 0.2, 0.107, paint, 3)
-    b.box(0, 0.38, z, W * 2 - 0.067, 0.17, 0.134, open ? chrome : suv ? 0x69676a : paint, open || suv ? 8 : 3)
+    const bumper = b.ii.length
+    b.box(
+      0,
+      0.38,
+      z,
+      W * 2 - 0.067,
+      0.17,
+      0.134,
+      open ? chrome : suv ? 0x69676a : paint,
+      open || suv ? 8 : 3,
+    )
     b.box(0, 0.424, z + s * 0.062, W * 2 - 0.074, 0.054, 0.034, trim)
     b.box(0, 0.302, z, W * 2 - 0.14, 0.07, 0.108, trim)
+    mark('bumper' + s, bumper)
     b.box(0, y - 0.216, z + s * 0.016, W * 2 - 0.195, 0.234, 0.058, s > 0 ? 0x461f22 : rubber)
     b.box(0, y - 0.361, z + s * 0.045, 0.457, 0.164, 0.045, 0x152234)
     // Stamped plate and trim, mounted on both ends of the car.
@@ -209,6 +234,7 @@ function body(type, paint) {
     for (let j of [-1, 1]) b.box(j * 0.197, y - 0.312, z + s * 0.073, 0.018, 0.018, 0.009, 0x635f55)
     b.box(0, y - 0.089, z + s * 0.046, 2 * W - 0.202, 0.029, 0.035, open ? 0xbec1b7 : trim, 8)
     for (let side of [-1, 1]) {
+      const light = b.ii.length
       let x = side * W * 0.643
       b.box(
         x,
@@ -231,9 +257,11 @@ function body(type, paint) {
         for (let j = 0; j < 3; j++)
           b.box(x + side * (0.089 - j * 0.084), y - 0.203, z + 0.077, 0.01, 0.154, 0.012, 0x712123)
       }
+      mark('light' + s + '/' + side, light)
     }
     if (s < 0)
-      for (let j = 0; j < 4; j++) b.box(0, y - 0.272 + j * 0.041, z - 0.053, 0.717, 0.017, 0.018, chrome, 8)
+      for (let j = 0; j < 4; j++)
+        b.box(0, y - 0.272 + j * 0.041, z - 0.053, 0.717, 0.017, 0.018, chrome, 8)
     b.box(0, y - 0.196, z + s * 0.073, 0.092, 0.046, 0.021, chrome, 8)
   }
   // angled windscreen, pillars, recessed cabin and upholstery
@@ -244,6 +272,7 @@ function body(type, paint) {
     rear = suv ? 2.234 : 1.319
   const roof = W - 0.202,
     base = W - 0.097
+  const screen = b.ii.length
   b.q(
     [-base, H + 0.018, front],
     [base, H + 0.018, front],
@@ -252,11 +281,14 @@ function body(type, paint) {
     open ? 0x44494a : glass,
     4,
   )
+  mark('windshield', screen)
   b.tube([-roof, top, F], [roof, top, F], 0.032, 0.032, open ? chrome : paint, 8)
   for (let s of [-1, 1]) {
     b.tube([s * base, H, front], [s * roof, top, F], 0.044, 0.038, open ? chrome : paint, 3)
     if (!open) {
+      const window = b.ii.length
       b.q([s * base, H, front], [s * base, H, rear], [s * roof, top, B], [s * roof, top, F], glass, 4)
+      mark('glass' + s, window)
       b.tube([s * base, H, rear - 0.09], [s * roof, top, B - 0.08], 0.113, 0.106, paint, 3, 5)
       for (let z of suv ? [0.11, 1.21] : [sport ? 0.157 : 0.045])
         b.tube(
@@ -275,14 +307,27 @@ function body(type, paint) {
   let heads = [],
     rising = CROSSFIRE && open ? new Build() : null
   if (!open) {
+    const backlight = b.ii.length
     b.q([base, H, rear], [-base, H, rear], [-roof, top, B], [roof, top, B], glass, 4)
+    mark('rearGlass', backlight)
     b.box(0, top + 0.015, (F + B) / 2, roof * 2 + 0.044, 0.079, B - F + 0.107, cop ? 0xcecfcc : paint, 3)
     if (cop) {
+      const beacon = b.ii.length
       b.box(0, top + 0.129, 0, 1.48, 0.113, 0.335, trim)
       for (let s of [-1, 1]) {
         b.box(s * 0.441, top + 0.211, 0, 0.588, 0.146, 0.32, s < 0 ? 0xff1912 : 0x154bff, s < 0 ? 10 : 11)
-        b.box(s * 0.441, top + 0.287, 0, 0.553, 0.019, 0.282, s < 0 ? 0xe92c19 : 0x224cfc, s < 0 ? 10 : 11)
+        b.box(
+          s * 0.441,
+          top + 0.287,
+          0,
+          0.553,
+          0.019,
+          0.282,
+          s < 0 ? 0xe92c19 : 0x224cfc,
+          s < 0 ? 10 : 11,
+        )
       }
+      mark('bar', beacon)
       b.tube([0.65, 0.99, 2.06], [0.693, 1.993, 2.222], 0.018, 0.008, rubber)
       b.box(0, 0.54, -L - 0.122, 1.13, 0.08, 0.083, rubber)
       for (let s of [-1, 1]) b.box(0.451 * s, 0.553, -L - 0.104, 0.078, 0.591, 0.099, rubber)
@@ -348,11 +393,19 @@ function body(type, paint) {
     for (let j = 0; j < 6; j++) {
       let y = cos((TAU * j) / 6) * r * 0.456,
         z = sin((TAU * j) / 6) * r * 0.456
-      wh.tube([s * 0.174, y * 0.386, z * 0.386], [s * 0.187, y * 0.386, z * 0.386], 0.012, 0.012, trim, 0, 5)
+      wh.tube(
+        [s * 0.174, y * 0.386, z * 0.386],
+        [s * 0.187, y * 0.386, z * 0.386],
+        0.012,
+        0.012,
+        trim,
+        0,
+        5,
+      )
       wh.tube([s * 0.16, y, z], [s * 0.17, y, z], r * 0.132, r * 0.132, rubber, 0, 5)
     }
   }
-  const def = { geo: b.geo(), wh: wh.geo(), r, A, W, L, heads, torso: rising?.geo() }
+  const def = { panels, geo: b.geo(), wh: wh.geo(), r, A, W, L, heads, torso: rising?.geo() }
   carCache.set(key, def)
   return def
 }
@@ -473,10 +526,42 @@ export function buckle(c, end, side, severity = 1) {
     }
     cache.set(tag, g)
   }
+  if (CROSSFIRE && c.ownShell) {
+    c.shell.geometry.dispose()
+    c.ownShell = false
+  }
   c.shell.geometry = cache.get(tag)
+  if (CROSSFIRE && c.missing?.size) {
+    uniqueShell(c)
+    for (const name of c.missing) hide(c, name)
+  }
   if (severity === 1) c.wheels[(end < 0 ? 0 : 1) + (side > 0 ? 2 : 0)].visible = false
 }
+function uniqueShell(c) {
+  if (c.ownShell) return
+  c.shell.geometry = c.shell.geometry.clone()
+  c.ownShell = true
+}
+function hide(c, name) {
+  const idx = c.shell.geometry.index
+  for (const [a, b] of c.panels[name]) idx.array.fill(0, a, b)
+  idx.needsUpdate = true
+}
+export function unbolt(c, name) {
+  if (!c.panels[name] || c.missing?.has(name)) return false
+  uniqueShell(c)
+  ;(c.missing ??= new Set()).add(name)
+  hide(c, name)
+  return true
+}
 export function restore(c) {
+  if (CROSSFIRE) {
+    if (c.ownShell) c.shell.geometry.dispose()
+    c.ownShell = false
+    c.missing?.clear()
+    c.spinHit = c.kickX = c.kickZ = c.rebound = c.clearance = c.wallDelay = c.rollRate = 0
+    c.breakEnd = c.breakSide = 0
+  }
   c.shell.geometry = c.geo
   for (let w of c.wheels) w.visible = true
 }

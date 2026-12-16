@@ -1,5 +1,6 @@
 import { T, scene, uni, PI, TAU, clamp, abs, exp, sin, cos, rng, max, min, hypot } from './core.js'
 import { burst, smoke } from './effects.js'
+import { splatter } from './spray.js'
 import { thunder } from './audio.js'
 // Independent, rising fire lobes use one instanced draw, including their dark
 // outer smoke. A few fast fragments travel ahead of the expanding flame.
@@ -31,45 +32,21 @@ export function pyro(h) {
   mesh.setColorAt(0, new T.Color(1, 0, 0))
   mesh.frustumCulled = false
   mesh.layers.set(3)
-  const drops = new T.InstancedMesh(
-    new T.IcosahedronGeometry(1, 0),
-    new T.MeshBasicMaterial({ color: 0x930f16 }),
-    84,
-  )
-  drops.frustumCulled = false
-  drops.layers.set(3)
-  scene.add(mesh, drops)
+  const spray = splatter(h)
+  scene.add(mesh)
   const obj = new T.Object3D(),
     col = new T.Color()
   let seed = rng(383),
-    plumes = [],
-    bits = []
+    plumes = []
   function reset() {
-    plumes.length = bits.length = 0
+    plumes.length = 0
     seed = rng(383)
-    mesh.count = drops.count = 0
-    mesh.visible = drops.visible = false
+    mesh.count = 0
+    mesh.visible = false
+    spray.reset()
     uni.blast.value.w = 0
   }
   reset()
-  function shards(x, y, z, vx, vz) {
-    for (let i = 0; i < 17; i++) {
-      const a = TAU * seed(),
-        r = seed() * 3.27
-      bits.push({
-        x,
-        y: y + seed() * 0.44,
-        z,
-        vx: vx * 0.19 + cos(a) * r,
-        vy: seed() * 2.8,
-        vz: vz * 0.19 + sin(a) * r,
-        size: 0.032 + seed() * 0.05,
-        time: 1.38 + seed() * 0.37,
-        floor: 0.06 + seed() * 0.13,
-      })
-    }
-    if (bits.length > 84) bits.splice(0, bits.length - 84)
-  }
   function erupt(x, y, z, vx, vz, force = 1) {
     const d = hypot(h.x - x, h.z - z)
     if (d > 24) return false
@@ -102,24 +79,7 @@ export function pyro(h) {
       p.vz *= exp(-3.9 * dt)
     }
     while (plumes.length && plumes[0].age > 1) plumes.shift()
-    for (let i = bits.length - 1; i >= 0; i--) {
-      const p = bits[i]
-      p.time -= dt
-      if (p.time <= 0) {
-        bits.splice(i, 1)
-        continue
-      }
-      p.vy -= 11.93 * dt
-      p.x += p.vx * dt
-      p.y += p.vy * dt
-      p.z += p.vz * dt
-      if (p.y < p.floor) {
-        p.y = p.floor
-        p.vy = -p.vy * 0.15
-        p.vx *= 0.38
-        p.vz *= 0.38
-      }
-    }
+    spray.step(dt)
   }
   function draw() {
     let n = 0
@@ -151,18 +111,7 @@ export function pyro(h) {
       mesh.instanceMatrix.needsUpdate = true
       mesh.instanceColor.needsUpdate = true
     }
-    n = 0
-    for (const p of bits) {
-      const r = p.size * clamp(p.time * 4)
-      obj.position.set(p.x, p.y, p.z)
-      obj.scale.set(r, r * (p.y > p.floor + 0.02 ? 1.51 : 0.69), r)
-      obj.rotation.set(0.1, p.time, p.vx * 0.22)
-      obj.updateMatrix()
-      drops.setMatrixAt(n++, obj.matrix)
-    }
-    drops.count = n
-    drops.visible = n > 0
-    drops.instanceMatrix.needsUpdate = true
+    spray.draw()
   }
-  return { reset, draw, step, erupt, shards }
+  return { reset, draw, step, erupt, shards: spray.emit }
 }
