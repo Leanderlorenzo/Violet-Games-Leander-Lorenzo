@@ -243,7 +243,7 @@ static void run(float dt){
   return;
  }
  stageTime+=dt;
- 
+
  if(mode==COUNTDOWN&&stageTime>=1.56f){mode=RUN;cue(GO);kick=1;jet=1;stageTime=0;ship.speed=156;}
  if(mode==RUN)raceTime+=dt;
  loop(i,mode==TITLE?1:N){stepRacer(i,dt);if(mode==COAST)return;}

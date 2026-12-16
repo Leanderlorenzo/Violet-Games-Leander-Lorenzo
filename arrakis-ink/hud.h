@@ -156,8 +156,10 @@ static void hud(void){
   float x=wide?.24f*W:CX;
   float y=wide?.14f*H:.127f*H;
   float tracking=(wide?.0094f:.0188f)*W;
-  float px=W*(wide?min(.083f,.162f*H/W):min(.149f,.132f*H/W));
+  float px=titleHeight();
   label(x,y,px,tracking,"ARRAKIS",1,1,1,lead);
+  float cap=min(uiSize()*10.8f,H*.021f);
+  label(x,editionY(),cap,cap*.37f,"INK",0,1,.87f,lead);
   primaryText();
   return;
  }

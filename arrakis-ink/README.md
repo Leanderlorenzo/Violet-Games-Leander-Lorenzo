@@ -4,7 +4,7 @@ Ink is the default edition of Arrakis in Violet Phone Studio. Pale Sand is the d
 
 [Open Ink in Violet](https://violet-phone-studio.leanderlorenzo.chatgpt.site/?app=arrakis&intro=0)
 
-Select **Begin** to play. It opens your saved hunt automatically if you have one. **Resume** appears only on the pause menu. The standalone HTML file uses its own browser storage.
+Select **Begin** to play. It opens your saved hunt automatically if you have one. **Resume** appears only on the pause menu. The standalone HTML file uses local browser storage.
 
 ## Controls
 
@@ -20,7 +20,7 @@ A Fremen who catches the worm holds the plates open. Hold Space or keep your thu
 
 ## Growing beyond elder
 
-Every catch adds length. Elder begins at 195 m. Growth celebrations continue at 250 m, 500 m, 1,000 m and each doubling after that. There is no final size or final level. Beyond 550 m the body widens more gradually to keep steering and visibility manageable. Ink reads earlier checkpoints and saves growth and a mounted rider's remaining grip. Stay in Ink for these features.
+Every catch adds length. Elder begins at 195 m. Growth celebrations continue at 250 m, 500 m, 1,000 m and each doubling after that. There is no final size or final level. Beyond 550 m the body widens more gradually to keep steering and visibility manageable. Both editions read earlier checkpoints and save growth and a mounted rider's remaining grip. When hosted on the same origin, they share your hunt.
 
 ## Dropships and footsteps
 
