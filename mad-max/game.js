@@ -224,6 +224,18 @@ function spawn(id, side, front, rate = 17) {
   c.boost = 0
   c.entry = front
   trailer(c, 0)
+  // Reserve a clear starting footprint before the first physics tick. The
+  // row spacing uses tractor centres, so it can miss a long trailer or a
+  // wreck spun across the next lane. Move only the arriving vehicle.
+  if (front <= -40) {
+    const blocked = (other) => overlap(c, other) || (c.rear && overlap(c.rear, other))
+    for (let attempt = 0; attempt < 12; attempt++) {
+      if (!police.some((p) => blocked(p) || (p.rear && blocked(p.rear)))) break
+      c.x += cs * c.lane * 2.3
+      c.z += sn * c.lane * 2.3
+      trailer(c, 0)
+    }
+  }
   surface(c)
   if (c.rear) surface(c.rear)
   police.push(c)
