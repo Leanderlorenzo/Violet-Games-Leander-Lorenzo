@@ -1,10 +1,6 @@
 // Ink edition. The washes follow the projected relief. The pen sees the
 // nearest piece of geometry and has its own six drawings per gait cycle.
-// Analytic dune height in the 640-unit cover coordinate system.
-static float crestY(int x){
- float u=x/640.f;
- return 284-97*u-18*sn(6.7f*u)+6*sn(17*u)+2.5f*sn(31*u);
-}
+#include "pigments.h"
 static int tick;
 static float pen, paperY[MAXW], lipY[MAXW];
 static U lead,umber,cream,clay[7];
@@ -27,7 +23,7 @@ static void frontispiece(void){
   int X=x*640/W;
   // Aeolian slip faces. A long convex shoulder rolls over into the lee.
   float u0=x/(float)W,h=0;
-  for(int n=-15;n<=15;n++)h+=crestY((int)bounded(X+n,0,639))*(16-absf(n));
+  for(int n=-15;n<=15;n++)h+=crestY[(int)bounded(X+n,0,639)]*(16-absf(n));
   paperY[x]=H*(W<H*.77f?.109f:0)+H*h/(640.f*256)*(W<H*.77f?.84f:1.f);
   float farBank=H*(.372f-.067f*u0-.029f*sn(6.7f*u0+.17f)+.01f*sn(17*u0));
   float back=H*(.407f-.052f*u0+.027f*sn(9.3f*u0-.58f)+.014f*sn(14.4f*u0));
@@ -46,12 +42,12 @@ static void frontispiece(void){
     continue;
    }
    media[k]=SAND;
-   int Y=bounded(crestY(X)+(y-paperY[x])*640/H,0,639);
+   int Y=bounded(crestY[X]+(y-paperY[x])*640/H,0,639);
    float along=y/(float)H+.096f*u0;
    float a=field(5*u0,8*along);
    float b=field(14*u0,43*along+.009f*a);
    float wash=.0066f*a+.0056f*b+.0032f*field(u0*59,along*107);
-   float texture=(.5f+.5f*field(.042f*X,.091f*Y))*.45f+wash;
+   float texture=ochre[(Y>>1)*320+(X>>1)]*.15f+wash;
    float wave=(y-paperY[x])/H;
    float crest=(.19f-.095f*sn(4.3f*u0+.14f))*(.16f+1.34f*u0);
    float edge=H*(.0037f*wash+.000081f*field(x*12.f/W,y*21.f/H));
