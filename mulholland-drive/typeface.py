@@ -164,4 +164,4 @@ addOpenTypeFeaturesFromString(fb.font,feature+'} ss01;')
 fb.font.recalcTimestamp=False
 fb.font['head'].created=fb.font['head'].modified=3880224000
 fb.save('Mulholland.ttf')
-Path('signs.json').write_text(json.dumps(face,separators=(',',':')))
+Path('signs.json').write_text(json.dumps(face,separators=(',',':')) + '\n')

@@ -38,6 +38,9 @@ for (const fork of [false, true]) {
     : fork
       ? './dist/Mulholland Drive - Crossfire.html'
       : './dist/Mulholland Drive - Classic.html'
-  if (fork && !process.argv.includes('test')) fs.writeFileSync('./dist/Violet.html', html)
+  if (fork && !process.argv.includes('test')) {
+    fs.writeFileSync('./dist/Violet.html', html)
+    fs.writeFileSync('index.html', html)
+  }
   fs.writeFileSync(name, html)
 }
