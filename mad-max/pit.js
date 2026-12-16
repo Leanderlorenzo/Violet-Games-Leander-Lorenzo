@@ -1,5 +1,6 @@
 import { Build, mesh, group, sin, cos, PI, clamp, max, abs } from './core.js'
 import { signs, bar, coal, salt, red, bone, chrome, steel } from './hardware.js'
+import { solo } from './solo.js'
 // The rear platform is visible whenever the speaker truck pulls ahead.
 const deck = new Build(),
   drummer = new Build(),
@@ -41,6 +42,7 @@ const deckGeo = deck.geo(),
   man = drummer.geo(),
   beater = arm.geo()
 export function band(parent) {
+  const play = solo(parent)
   mesh(deckGeo, parent)
   const bodies = signs.map((s, i) => {
     const g = mesh(man, parent)
@@ -53,7 +55,8 @@ export function band(parent) {
     })
     return { g, hands }
   })
-  return (t) => {
+  return (t, dead, intro, player) => {
+    play(t, dead, intro, player)
     let beat = (t * 160) / 60
     for (let i = 0; i < 2; i++) {
       const { g, hands } = bodies[i],

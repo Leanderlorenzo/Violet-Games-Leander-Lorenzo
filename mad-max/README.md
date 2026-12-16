@@ -7,12 +7,13 @@ The game draws the desktop turn control inside its own screen in both builds. Th
 ## How to play
 
 - Tap a pursuer to bring it to the front. The white chevrons or bracket keys cycle through all 30 vehicles.
-- Tap **Day run** for **Night run** or tap again for daylight. The daytime convoy opens under a pale sky with dust blowing across the sand. The light warms over the first four seconds. The chase continues through a dust storm, deep blue night and dawn. A night start stays blue.
+- Tap **Day run** for **Night run** or tap again for daylight. The convoy starts close under a clear sky. Only the tyres kick up dust. The daylight warms over four seconds. Gusts start after 38 seconds, with a sandstorm after the first dawn. A night start stays blue.
 - Tap the lead vehicle or the open sand on either side to launch. You get two seconds of open dunes before the first pursuers start closing from behind. Tap for a small drift, hold to tighten the turn, slide across the middle to change sides and release to accelerate. Keyboard controls are Left and Right or A and D.
 - Hold a drift for about half a second at speed. When **Release to boost** appears, let go. A short surge carries you past a flanker or adds force to a ram. A sharp countersteer cuts the boost short. Give the engine a few seconds between boosts.
 - Drive as far as you can. Distance in metres is your score. The garage shows your personal best. Progress is saved every 25 metres while setting a record and on pause or at the end of a run. Violet Arcade keeps its own record in this browser.
 - The two rows of white vanes show the same health reading. They empty from the tips toward the skull. Heavy impacts cost more than a scrape. Boosting protects the truck during a ram. Finish a boost at speed without taking damage to restore up to 3.5 points.
 - A horn warns that a heavy truck is about to cut in. If the convoy pins you, steer out quickly. The gauge drains toward a stall in just over two seconds. Getting free restores the temporary loss. A stall or an empty health bar ends the run.
+- White marks show hits. A yellow cross and a short metallic sound confirm a wreck or a defeated roof rider. A truck that loses its rider can still ram you. Wrecks and trailers stay solid until you clear them.
 - The roof rider responds automatically. Pursuit intensity rises with distance. New pursuers enter from behind throughout the run. In Day Run, the storm, night and dawn repeat.
 - Use P to pause, resume or switch vehicles. Switching vehicles starts a fresh run. Leaving the tab pauses play. After a wreck, distance freezes immediately. Tap either side to retry once the results appear, or choose **Change vehicle**.
 
@@ -31,15 +32,15 @@ The 30 vehicles are stylized models for this game, based on the reference images
 
 `convoy.js` stages the tracking shot in a moving frame. Wheel travel, cab movement and dust follow the staggered formation. The first tap on another vehicle selects it using the visible 3D meshes. During play, gusts carry grit and dust across the dunes.
 
-The chassis and running gear are 3D geometry. `hardware.js` supplies the shared body panels, axles, spiked wheels, chrome and glass. `rigs.js`, `pursuers.js` and `outriders.js` assemble them. `fleet.js` animates the crew, running gear, flags, tracks, swinging poles and fire jets. The Doof Wagon percussionists in `pit.js` play to the score.
+The chassis and running gear are 3D geometry. `hardware.js` supplies the shared body panels, axles, spiked wheels, chrome and glass. `rigs.js`, `pursuers.js` and `outriders.js` assemble them. `fleet.js` animates the crew, running gear, flags, tracks, swinging poles and fire jets. The Doof Wagon percussionists in `pit.js` and guitarist in `solo.js` follow the score. A swivel carries the guitarist around the speaker wall during the head start. Each chain follows a shoulder, and the hands follow the moving fretboard and strings.
 
-`sand.js` and `ink.js` shape the dunes, ramps, wind ripples, headlights and sky. `windtrail.js` places billows in world space so a drift leaves an arc. `game.js` handles a fixed 120 Hz driving simulation, pursuit paths and camera damping. The collision routine in `clash.js` tests oriented hulls, with separate bodies on each side of the trailer hitch.
+The final ink pass uses stable edge samples. Paint wear follows the part even when it breaks loose, and sand detail moves with the terrain. `sand.js` and `ink.js` shape the dunes, ramps, wind ripples, headlights and sky. `windtrail.js` places billows in world space so a drift leaves an arc. `game.js` handles a fixed 120 Hz driving simulation, pursuit paths and camera damping. The collision routine in `clash.js` tests oriented hulls, with separate bodies on each side of the trailer hitch.
 
 `cels.js` builds twelve separate 3D poses for the torch flames and three five-pose flash cycles. The truck jets and exhaust reuse those shapes at different phases. In `pyro.js`, a heavy wreck triggers a second bloom behind the first. Smoke drifts away from the player, and the pressure wave follows the sand. Four pooled bursts share two instanced draws. `pigment.js` shades the fire, steam and ash in three dimensions. `finale.js` animates a separate wreck sequence with a rising column, a rolling cap and a camera move that adjusts for the screen shape.
 
 The forward-facing camera pulls back as the convoy approaches from behind and to the sides. Each live vehicle counts once, including articulated trucks. A damped spring eases the camera back in after a pass. The game calculates this movement at 120 Hz, independently of the screen refresh rate. Hard turns and boosts open gaps. The lead truck overtakes before committing to a physical turn, so a well-timed drift can leave it blocking the empty sand.
 
-The collision solver locates the shared edge of two hulls, resolves normal and tangential impulses and applies torque about the contact. `scrap.js` buckles each vehicle's own metal, detaches indexed mesh sections and simulates bouncing wheels. A damaged wheel reduces grip. A rolling shell follows the ground under its changing support area. Wrecks can push the pack and start secondary crashes. An individual wreck can hit each vehicle only once.
+The collision solver locates the shared edge of two hulls, resolves normal and tangential impulses and applies torque about the contact. `scrap.js` buckles each vehicle's own metal, detaches indexed mesh sections and simulates bouncing wheels. A damaged wheel reduces grip. A rolling shell follows the ground under its changing support area. Wrecks can push the pack and start secondary crashes. The solver rechecks hulls after each hitch correction. A wreck can collide repeatedly, with damage applied once per pair. Up to 64 loose parts can spin, slide, skip off roofs and bounce off moving hulls. Each panel lands according to its orientation.
 
 `gauge.js` builds the health meter as one mesh with a faceted white skull and two banks of eight slanted white vanes. The renderer draws it in the same ink pass as the vehicles.
 
@@ -54,7 +55,7 @@ The release includes the encoded performance. `python3 cut-track.py --fetch` reb
 - Impacts layer plate resonance, a second metallic transient and loose parts. Side contact adds a grinding loop with short hub clicks. The sounds follow the collision normal, mass, closing velocity and relative wheel motion.
 - A loaded turn produces tire slip, a spray of grit and a shorter sound as grip returns. Sand rumble follows slope and speed. The tracked car has a separate running-gear loop.
 - The speaker truck and fire cars use the same timing function for flames and sound. A continuous fire layer follows the closest burning vehicle. The two rapid attack phrases, heavy arcing effect and replies use separate layers.
-- `audio.js` controls the Web Audio graph, including the soft peak ceiling and the music level. `bank.js` decodes the 59 additional buffers on demand. `reports.js` handles the existing 42 variations. No network access is needed during play.
+- `audio.js` controls the Web Audio graph, including the soft peak ceiling and the music level. `bank.js` decodes the 59 additional buffers on demand. `reports.js` layers the attack, body and metallic return for 42 variations. Two original confirmation sounds briefly lower the music, with a higher note for riders. No network access is needed during play.
 
 The fallback guitar and bass notes come from [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The metal Foley includes Brian MacIntosh's [Metal Impact Sounds](https://opengameart.org/content/metal-impact-sounds) and [Mechanical Sounds](https://opengameart.org/content/mechanical-sounds). See `NOTICES.txt` for source credits and modifications.
 
@@ -86,6 +87,8 @@ npm run runs
 npm run endless
 npm run camera
 npm run art
+node demolition.cjs
+node demolition.cjs wk
 npm run stills
 ```
 

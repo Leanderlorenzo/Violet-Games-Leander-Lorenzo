@@ -30,7 +30,7 @@ import { vehicle, release, lineup, pose, trailer } from './fleet.js'
 import { surface, sand, level, focus } from './sand.js'
 import { turnControl } from './turn.js'
 import { gauge } from './gauge.js'
-import { clash } from './clash.js'
+import { clash, overlap } from './clash.js'
 import { plume } from './windtrail.js'
 import { musicReady, audioInfo, audioStart, audioUpdate, audioStop, upgrade, horn } from './audio.js'
 const $ = (id) => document.getElementById(id),
@@ -260,6 +260,9 @@ function reset(retry = false) {
     gates: 0,
     boosts: 0,
     rebounds: 0,
+    ricochets: 0,
+    confirmations: 0,
+    riders: 0,
     pieces: 0,
     flips: 0,
     reinforcements: 0,
@@ -843,25 +846,17 @@ function step(dt) {
       police.splice(j, 1)
       continue
     }
-    if (!c.dead) {
-      bodies.push(c)
-      if (c.rear) bodies.push(c.rear)
-      count++
-    }
+    bodies.push(c)
+    if (c.rear) bodies.push(c.rear)
+    if (!c.dead) count++
   }
-  for (const c of police) if (c.dead) combat.carom(c, bodies, dt)
-  let blocked = false
-  for (let j = 0; j < bodies.length; j++)
-    for (let k = j + 1; k < bodies.length; k++) {
-      if (combat.collide(bodies[j], bodies[k], dt)) blocked = true
-    }
-  trailer(hero, 0)
+  const blocked = combat.solve(bodies)
   speed = hero.v = hypot(hero.dx, hero.dz)
   const progress = hero.dx * sin(drive) - hero.dz * cos(drive)
   distance += max(0, progress) * dt
   if (blocked && progress < 4) sideStep = 0.4
   stopped = blocked && progress < 3 ? stopped + dt : max(0, stopped - dt * (progress < 4 ? 0.41 : 2.37))
-  combat.step(dt, time)
+  combat.step(dt, time, bodies)
   deploy -= dt
   if (
     deploy <= 0 &&
@@ -909,11 +904,11 @@ function display() {
 function gust(t) {
   const u = t % 81
   const pass = (a, b) => ramp(a, a + 2.8, u) * (1 - ramp(b - 3.7, b, u))
-  return 0.66 * pass(7.3, 16.1) + 0.49 * pass(42, 53) + 0.76 * pass(65, 74)
+  return 0.57 * pass(38, 48) + 0.48 * pass(61, 69)
 }
 function storm(t) {
   t %= 104
-  return night ? 0 : ramp(14.7, 23.3, t) * (1 - ramp(28.4, 35.64, t))
+  return night ? 0 : ramp(79, 86.2, t) * (1 - ramp(91, 98.8, t))
 }
 // Look a fraction of a second ahead, giving a closing flanker room before it
 // reaches the player. Count a tractor and its trailer as a single vehicle.
@@ -1040,7 +1035,7 @@ function view(dt) {
   const dark = night ? 1 : ramp(31.3, 39.7, phase) * (1 - ramp(66, 76, phase))
   uni.gale.value = storm(time)
   uni.parade.value = intro ? 1 : 0
-  uni.gust.value = intro ? 0.37 : gust(time)
+  uni.gust.value = intro ? 0 : gust(time)
   // Carry the chalk light over the first few seconds of driving.
   uni.ochre.value = night ? 0 : 1 - ramp(0.18, 4.25, time)
   uni.twilight.value = dark
@@ -1172,6 +1167,11 @@ if (DEBUG) {
     },
     select,
     lineup,
+    gust,
+    storm,
+    overlap,
+    solve: combat.solve,
+    trailer,
     pack: motorcade.pack,
     police,
     scene,

@@ -109,8 +109,9 @@ const controls = require('./controls.cjs')
       }
       for (let i = 0; i < 120 * 2; i++) md.advance()
       md.view(1 / 60)
-      if (!md.scene.getObjectByName('Windborne grit').visible || md.uni.gust.value <= 0.2)
-        throw Error('Gust missing')
+      if (md.scene.getObjectByName('Windborne grit').visible || md.uni.gust.value || md.uni.gale.value)
+        throw Error('Wind obscuring the opening')
+      if (md.gust(43) < 0.4 || md.storm(88) < 0.9) throw Error('Missing late weather')
       const metres = md.state.distance
       md.finish()
       let finale = 0

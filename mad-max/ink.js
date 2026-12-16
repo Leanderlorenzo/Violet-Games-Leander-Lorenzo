@@ -195,7 +195,7 @@ void main(){
  if(k==63||k==76){
     tag=.11;
     vec2 p=sandPos.xz;
-    float stain=gentle*.097+grain*.029;
+    float stain=gentle*.097+grain*.037+.016*inkNoise(sandPos*9.)*(1.-smoothstep(9.,28.,d));
     // Wind-carved alternating streaks give the open slipface a speed cue.
     float drift=inkNoise(vec3(p.x*.071,.32*p.y+.134*p.x,1.62*gentle));
     stain+=.052*drift+.037*smoothstep(.08,.32,drift)*smoothstep(-.21,.18,gentle);
@@ -293,7 +293,7 @@ void main(){
  }else{
    float key=lit*.38+.54+.11*max(0.,n.y);
    key*=.81+.19*smoothstep(.1,.69,shade);
-   c=base*key+vec3(.022,.014,.018)+.011*grain;
+   c=base*key+vec3(.022,.014,.018)+.014*inkNoise(obj*2.7);
    c+=vec3(.064,.038,.026)*max(0.,n.y)*lit;
    if(k==4||k==21||k==35)c=mix(vec3(.074,.105,.128),vec3(.431,.59,.59),smoothstep(.34,.4,n.y)*.68);
    if(k==3){
@@ -326,6 +326,12 @@ void main(){
      vec3 bounced=c*vec3(1.05,1.015,.981)+vec3(.019,.014,.012);
      bounced+=vec3(.66,.55,.41)*(rim+.204*max(0.,dot(n,sun)));
      c=mix(c,bounced,ochre);
+   }
+   if(k==43){
+      float foot=.42+.53*max(0.,-n.y)+.1*sin(16.75*time);
+      vec3 stage=base*(vec3(.165,.339,.625)+foot*vec3(.87,.433,.156))+.014;
+      vec3 bounce=base*vec3(.855,.771,.715)+.014;
+      c=mix(max(c*1.085,bounce),stage,twilight);
    }
    if(twilight>0.&&((k!=28&&k!=29&&k!=12&&k!=31&&k<36)||k>=70)){
      vec3 moon=c*vec3(.182,.382,.613)+vec3(.002,.012,.038);
@@ -375,12 +381,7 @@ export const outline = `
 varying vec2 v;
 uniform sampler2D pic,zbuf;
 uniform vec2 px;
-uniform float time,impact;
-float hash(vec2 p){
- vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
- p3+=dot(p3,p3.yzx+33.33);
- return fract((p3.x+p3.y)*p3.z);
-}
+uniform float impact;
 float eyeDepth(vec2 u){
  float z=texture2D(zbuf,u).r;
  return .25*690./(690.-z*689.75);
@@ -390,14 +391,10 @@ float difference(vec3 a,vec3 b){
  return max(d.x,max(d.y,d.z));
 }
 void main(){
- vec2 frag=gl_FragCoord.xy;
- float grain=hash(frag+floor(time*10.));
- float paper=hash(frag);
- float jitter=hash(floor(frag*.41)+floor(time*10.));
  float w=clamp(.00125/px.y,.79,1.85);
- vec2 p=v+px*(vec2(paper,grain)-.5)*.34*w;
- vec2 a=vec2(px.x,0.)*w*(.89+jitter*.33);
- vec2 b=vec2(0.,px.y)*w*(.89+paper*.25);
+ vec2 p=v;
+ vec2 a=vec2(px.x,0.)*w;
+ vec2 b=vec2(0.,px.y)*w;
  vec4 mid=texture2D(pic,p), l=texture2D(pic,p-a),r=texture2D(pic,p+a),u=texture2D(pic,p+b),d=texture2D(pic,p-b);
  float z=eyeDepth(p);
  vec4 adj=vec4(eyeDepth(p-a),eyeDepth(p+a),eyeDepth(p+b),eyeDepth(p-b));
@@ -430,13 +427,11 @@ void main(){
   outline=0.;
  }
  if(z>72.)line*=.55;
- float edge=max(outline,line)*(.98+.10*paper);
+ float edge=max(outline,line);
  vec3 brush=vec3(.095,.089,.118)+.062*mid.rgb;
  vec3 col=mid.rgb;
  col=mix(col,(u.rgb+d.rgb+l.rgb+r.rgb)*.25,.085);
  col=mix(col,min(col*.59,brush),clamp(edge,0.,1.));
- // Subtle dry paper response. Edges carry more tooth than open colour.
- col+=((paper-.5)*.056+(grain-.5)*.019)*(1.+edge);
  col+=impact*.033*vec3(1.,.31,.089);
  gl_FragColor=vec4(clamp(col,0.,1.),1.);
 }`

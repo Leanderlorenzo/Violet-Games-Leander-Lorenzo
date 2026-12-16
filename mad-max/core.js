@@ -251,7 +251,6 @@ export function setup(canvas) {
       broad: { value: null },
       zbuf: { value: frame.depthTexture },
       px: { value: new T.Vector2() },
-      time: uni.time,
       impact: { value: 0 },
     },
     vertexShader: `
@@ -321,7 +320,7 @@ export function setup(canvas) {
     renderer.setRenderTarget(frame)
     renderer.render(scene, camera)
     if (dial) {
-      // Keep the metalwork in the same ink and grain pass as the convoy.
+      // Keep the metalwork in the same ink pass as the convoy.
       renderer.autoClear = false
       dial.render(renderer)
       renderer.autoClear = true

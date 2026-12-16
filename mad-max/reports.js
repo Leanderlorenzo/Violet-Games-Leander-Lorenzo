@@ -84,12 +84,28 @@ export function imprint(kind, index) {
     const freq = [172, 246, 117, 99][kind] * pitch
     const level = [0.88, 0.41, 0.79, 0.96][kind]
     const fall = [0.024, 0.016, 0.034, 0.052][kind]
-    let phase = 0
+    let phase = 0,
+      smooth = 0,
+      slap = 0
+    const snap = [0.64, 0.29, 0.48, 0.59][kind],
+      shift = 0.024 + 0.012 * random()
     for (let i = 0; i < rate * 0.14; i++) {
       const t = i / rate
       phase += (2 * Math.PI * freq * (0.66 + 1.4 * Math.exp(-t * 213))) / rate
-      buf[i] +=
-        level * (Math.sin(phase) + 0.4 * Math.sin(phase * 2.21)) * Math.exp(-t / fall) * Math.min(1, i / 35)
+      // Bring the leading crack and the separate mechanical return
+      // through on small speakers. Keep space between successive hits.
+      const x = buf[i]
+      smooth += (x - smooth) * 0.32
+      const lead = (x - smooth) * Math.exp(-t * 94)
+      const noise = random() * 2 - 1
+      slap += (noise - slap) * 0.55
+      const tail = Math.max(0, t - shift)
+      const tick = (noise - slap) * Math.min(1, tail * 1600) * Math.exp(-tail * 154)
+      const body = Math.sin(phase) + 0.38 * Math.sin(phase * 2.21) + 0.22 * Math.sin(phase * 3.07)
+      buf[i] =
+        x * (1 - 0.26 * Math.min(1, t * 16)) +
+        snap * (lead * 2.1 + tick * 0.75) +
+        level * body * Math.exp(-t / fall) * Math.min(1, i / 22)
     }
   } else {
     // The dips and returns use different cloth and metal accents, timed by
@@ -173,7 +189,7 @@ export function soundBank(ac, stereo) {
     const amp = ac.createGain()
     amp.gain.value =
       (level *
-        ([0.751, 0.727, 0.865, 0.852, 0.44, 0.57, 0.39][kind] *
+        ([0.816, 0.712, 0.893, 0.941, 0.44, 0.57, 0.39][kind] *
           (opening ? 1.244 : 0.793 + 0.241 * Math.random()))) /
       (1 + distance * 0.042)
     if (distance > 0) {

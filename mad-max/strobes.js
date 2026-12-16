@@ -2,6 +2,7 @@ import { T, scene, camera, Build, group, mesh, uni, PI, cos, sin, clamp, exp, ma
 import { smoke } from './effects.js'
 import { flashMesh, strike } from './cels.js'
 export function strobes(h) {
+  const finish = confirmations()
   const parent = group(h.rider.tip)
   parent.scale.setScalar(1.21)
   // Two shells of embers. Each cluster expands at a different rate
@@ -30,7 +31,7 @@ export function strobes(h) {
   })
   const core = flashMesh(parent)
   // A segmented white hit marker built out of small beveled prisms in
-  // the same world space as the metal chips. Buildings occlude it.
+  // the same world space as the metal chips. The hull occludes it.
   const marker = group(scene)
   // Each notch has a charcoal edge behind the raised white face so it
   // stays legible against orange fire, pale roofs and dark asphalt.
@@ -66,6 +67,7 @@ export function strobes(h) {
     hitId = -1,
     age = 1
   function reset() {
+    finish.reset()
     tick = serial = 0
     hitId = -1
     age = 1
@@ -76,11 +78,13 @@ export function strobes(h) {
   reset()
   return {
     reset,
+    confirm: finish.add,
     draw(dt, s) {
       if (!s) {
         reset()
         return
       }
+      finish.draw(dt)
       const a = uni.flare.value,
         b = uni.strike.value
       if (serial !== s.count) {
@@ -124,10 +128,10 @@ export function strobes(h) {
           streak.visible = true
         }
       }
-      const duration = s.mark?.down ? 0.278 : 0.192
-      marker.visible = !!s.mark && age < duration
+      const duration = 0.149
+      marker.visible = !!s.mark && !s.mark.down && !s.mark.car.dead && age < duration
       if (marker.visible) {
-        const { car, dx, dz, down, hp } = s.mark
+        const { car, dx, dz, hp } = s.mark
         const u = age / duration,
           w = cos(car.a),
           q = sin(car.a)
@@ -148,25 +152,113 @@ export function strobes(h) {
         sight.subVectors(camera.position, marker.position).normalize()
         marker.position.addScaledVector(sight, car.aircraft ? 2.51 : 1.91)
         marker.quaternion.copy(camera.quaternion)
-        const size = clamp(camera.position.distanceTo(marker.position) / 84, 0.72, 1.32)
+        const size = clamp(
+          camera.position.distanceTo(marker.position) * Math.tan((camera.fov * PI) / 360) * 0.032,
+          0.47,
+          1.26,
+        )
         const snap = 1 - clamp(age / 0.054)
-        const pop = down ? 1.28 + 0.24 * sin(PI * u) : 1.06
+        const pop = 1.12
         marker.scale.setScalar(size * pop)
         const exit = clamp((u - 0.57) / 0.43)
-        const spread = 0.135 + 0.157 * snap * snap + exit * exit * (down ? 0.46 : 0.123)
+        const spread = 0.135 + 0.157 * snap * snap + exit * exit * 0.123
         const remain = Math.ceil(hp * 4)
         for (let i = 0; i < 4; i++) {
           const { piece, tip, x, y } = arms[i]
           piece.position.set(x * spread, y * spread, 0)
           piece.scale.set((1.02 + 0.19 * snap) * (1 - exit ** 3), 1 - exit ** 2, 1 - exit ** 2)
-          tip.visible = down || i < remain
+          tip.visible = i < remain
           if (tip.visible) {
-            const r = spread + 0.42 + (down ? 0.46 * u : 0)
+            const r = spread + 0.42
             tip.position.set(x * r, y * r, 0)
-            tip.scale.setScalar(down ? 1.22 * (1 - u ** 2) : 1 - exit ** 2)
+            tip.scale.setScalar(1 - exit ** 2)
           }
         }
       } else previous = null
+    },
+  }
+}
+
+// Confirmations survive the next burst. The black ferrules and yellow
+// faces are separate pieces so the flare and smoke can't erase the cross.
+function confirmations() {
+  const dark = new Build(),
+    gold = new Build(),
+    chips = new Build()
+  for (let k = 0; k < 4; k++) {
+    const a = PI * (0.25 + k * 0.5),
+      p = (r) => [r * cos(a), r * sin(a), 0]
+    dark.tube(p(0.092), p(0.7), 0.089, 0.134, 0x27180d, 0, 6)
+    gold.tube(p(0.144), p(0.644), 0.055, 0.087, 0xffdc17, 0, 6)
+    chips.tube(p(0.77), p(0.95), 0.074, 0.046, 0xffe85e, 0, 5)
+  }
+  const shapes = [dark.geo(), gold.geo(), chips.geo()]
+  const mat = new T.ShaderMaterial({
+    vertexShader: `attribute vec3 tint; varying vec3 ink;
+      void main(){ ink=tint; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `varying vec3 ink;void main(){gl_FragColor=vec4(ink,1.);}`,
+    transparent: true,
+    side: T.DoubleSide,
+    depthWrite: false,
+    depthTest: false,
+  })
+  mat.forceSinglePass = true
+  const cues = Array.from({ length: 4 }, () => {
+    const pivot = group(scene)
+    pivot.name = 'Yellow confirmation'
+    pivot.visible = false
+    pivot.renderOrder = 200
+    const parts = shapes.map((g, i) => {
+      const m = mesh(g, pivot, mat)
+      m.layers.set(3)
+      m.renderOrder = 201 + i
+      return m
+    })
+    return { pivot, parts }
+  })
+  let cursor = 0
+  return {
+    reset() {
+      for (const q of cues) q.pivot.visible = false
+    },
+    add(car, rider) {
+      const q = cues[cursor++ % cues.length]
+      q.car = car
+      q.rider = rider
+      q.pivot.visible = true
+      q.age = 0
+    },
+    draw(dt) {
+      for (const q of cues) {
+        const { pivot, car, rider, parts } = q
+        if (!pivot.visible) continue
+        const u = q.age / (rider ? 0.305 : 0.435)
+        q.age += dt
+        if (u >= 1) {
+          pivot.visible = false
+          continue
+        }
+        const [x, y, z] = rider ? car.seat : [0, min(car.height * 0.68, 2.76), 0]
+        const rise = 0.42 + u * 0.74
+        pivot.position.set(
+          car.x + x * cos(car.a) - z * sin(car.a),
+          car.y + y + rise,
+          car.z + x * sin(car.a) + z * cos(car.a),
+        )
+        pivot.quaternion.copy(camera.quaternion)
+        // Keep the cue readable on the wide chase camera as it pulls back.
+        const size =
+          camera.position.distanceTo(pivot.position) *
+          Math.tan((camera.fov * PI) / 360) *
+          (rider ? 0.036 : 0.051)
+        const snap = 1 - clamp(u / 0.177),
+          exit = clamp((u - 0.65) / 0.35)
+        pivot.scale.setScalar(
+          size * (1 + 0.53 * snap * snap + 0.13 * sin(PI * clamp(u / 0.52))) * (1 - exit ** 2),
+        )
+        parts[2].visible = u < 0.47
+        parts[2].scale.setScalar(0.86 + u * 0.998)
+      }
     },
   }
 }

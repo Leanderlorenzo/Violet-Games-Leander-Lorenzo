@@ -270,6 +270,10 @@ export function vehicle(id, player = false) {
   scene.add(c.root)
   return Object.assign(c, {
     crumple: 0,
+    crewHits: 0,
+    riderOut: false,
+    fall: 0,
+    engaged: false,
     hubLoss: 0,
     grip: 1,
     impactRoll: 0,
@@ -321,7 +325,7 @@ export function trailer(c, dt) {
 }
 export function pose(c, t, steer, intro) {
   const { root, shell, rider: g } = c
-  if (c.band) c.band(t)
+  if (c.band) c.band(c.dead ? t - (3.6 - c.dead) : t, c.dead, intro, c.player)
   if (c.exhaust) c.exhaust(t)
   const limp = c.hubLoss && !c.dead ? c.wobble * 0.106 : 0
   root.position.set(c.x, c.y, c.z)
@@ -345,6 +349,9 @@ export function pose(c, t, steer, intro) {
   }
   if (c.belt) c.belt(c.traveled)
   if (c.poleArm) c.poleArm.rotation.z = 0.76 * sin(t * 2.74) + steer * 0.385
+  g.g.visible = c.fall < 1
+  g.g.rotation.x = c.fall * 1.63
+  g.g.position.y = c.seat[1] - 0.57 * c.fall * c.fall
   g.g.rotation.y = -c.aim
   g.body.rotation.x = c.kick * 0.13 + 0.057 * sin(t * 5.63 + c.x * 0.043)
   g.tools[0].visible = !c.alt

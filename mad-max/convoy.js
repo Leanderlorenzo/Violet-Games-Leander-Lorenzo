@@ -62,8 +62,8 @@ export function procession() {
     const width = clamp((camera.aspect - 0.46) / 0.98)
     const tall = h.id === 'doof'
     const extra = clamp((h.W - 1) * 1.6)
-    const back = h.rear ? 18.6 : 13.8
-    const scale = mix(1.64, 2.12, width)
+    const back = h.rear ? 1 : 0
+    const scale = mix(1.01, 1.47, width)
     for (let i = -1; i < pack.length; i++) {
       const c = i < 0 ? h : pack[i],
         lead = i < 0
@@ -170,7 +170,7 @@ export function spindrift() {
               size * 1.31,
               size * (0.62 + seed * 0.31),
               size * 1.98,
-              (1.08 - 0.91 * u) * Math.min(1, u * 19, (1 - u) * 5),
+              (0.69 - 0.58 * u) * Math.min(1, u * 19, (1 - u) * 5),
               seed,
               u,
             )

@@ -34,7 +34,8 @@ import { volley, replySound, ping, bodyHit, wreckSound, contactSound, movement }
 export function overlap(a, b) {
   const x = b.x - a.x,
     z = b.z - a.z
-  if (abs(x) > a.L + b.L + 1.8 || abs(z) > a.L + b.L + 1.8) return
+  const extentLimit = a.L + b.L + a.W + b.W + a.spike + b.spike
+  if (abs(x) > extentLimit || abs(z) > extentLimit) return
   const ca = cos(a.a),
     sa = sin(a.a),
     cb = cos(b.a),
@@ -120,16 +121,30 @@ export function clash(h, pack, wear) {
     c.stage = c.scars >= c.limit * 0.63 ? 2 : c.scars >= c.limit * 0.27 ? 1 : 0
     if (down || c.stage !== prev || (ram && amount > 2.7)) {
       const severity = down ? 1 : clamp(amount / 11, 0.25, 0.84)
-      buckle(body, x, y, z, severity, down ? 4 : c.stage !== prev ? 2 : amount > 6 ? 1 : 0, stats)
+      buckle(body, x, y, z, severity, down ? 6 : c.stage !== prev ? 3 : amount > 6 ? 2 : 1, stats)
       if (!down && ram && c.stage === 2 && amount > 6 && !c.hubLoss && !c.bike)
         shearWheel(c, side * c.W, -c.L * 0.4, stats)
     }
     fire.contact(c, x, y, z, down)
+    if (!ram || direct) c.engaged = true
+    // The exposed crew on the larger trucks can be knocked out before
+    // the chassis fails. They stay down for the remainder of the chase.
+    if (!ram && !down && c.mass > 1.4 && !c.riderOut) c.crewHits++
+    const rider = !c.riderOut && c.crewHits === 4
+    if (rider) {
+      c.riderOut = true
+      c.stun = 0.24
+      stats.riders++
+    }
     if (!ram) {
-      s.mark = { car: c, dx: 0, dz: 0, down, hp: clamp(1 - c.scars / c.limit) }
+      s.mark = { car: c, dx: 0, dz: 0, down: down || rider, hp: clamp(1 - c.scars / c.limit) }
       s.hitId++
       stats.hits++
-      ping(s.hitId, side, down)
+      if (!rider && !down) ping(s.hitId, side, false)
+    }
+    if (rider || (down && c.engaged)) {
+      strobe.confirm(c, rider)
+      ping(++stats.confirmations, side, true, rider)
     }
     if (amount > 3) {
       burst(x, y, z, 12, c.dx * 0.66, c.dz * 0.66)
@@ -149,7 +164,7 @@ export function clash(h, pack, wear) {
     c.roll = c.trailer || c.mass > 2.61 ? 0 : sign * (ram || rand() > 0.28 ? 1 : 0)
     c.angular = c.roll * (4.86 + rand() * 1.77 + 2.86 * slam)
     if (c.roll) stats.flips++
-    c.lift = 0
+    c.lift = c.clearance = 0
     c.rise = (2.15 + 4.91 * slam + rand() * 1.56) / Math.sqrt(c.mass)
     c.bank = 0
     c.landed = 0
@@ -159,16 +174,29 @@ export function clash(h, pack, wear) {
     shearWheel(c, -side * c.W, -c.L * 0.52, stats)
     wreckSound(c, side)
   }
-  function collide(a, b, dt) {
+  function translate(car, x, z) {
+    car.x += x
+    car.z += z
+    if (car.rear) {
+      car.rear.x += x
+      car.rear.z += z
+    }
+  }
+  function separate(A, B, q, weightA, weightB) {
+    const push = max(0, q.depth - 0.001) / (weightA + weightB)
+    translate(A, -q.nx * push * weightA, -q.nz * push * weightA)
+    translate(B, q.nx * push * weightB, q.nz * push * weightB)
+  }
+  function mass(c) {
+    return c.mass * (c.dead ? 0.68 : c.player ? 1.49 + 0.61 * c.boost : c.order === 3 ? 2.6 : 1)
+  }
+  function collide(a, b, hit) {
     const A = a.owner || a,
       B = b.owner || b
-    if (A === B || A.dead || B.dead) return 0
-    let hit = overlap(a, b)
-    if (!hit) return 0
     const { nx, nz, depth, side } = hit
     const rider = A.player
-    const massA = A.mass * (rider ? 1.49 + 0.61 * A.boost : 1)
-    const massB = B.mass * (B.order === 3 ? 2.6 : 1)
+    const massA = mass(A),
+      massB = mass(B)
     const ra = (hit.z - a.z) * nx - (hit.x - a.x) * nz,
       rb = (hit.z - b.z) * nx - (hit.x - b.x) * nz
     const ia = 2.62 / (massA * (a.W * a.W + a.L * a.L)),
@@ -182,19 +210,7 @@ export function clash(h, pack, wear) {
     const approach = dx * nx + dz * nz
     const along = dx * nz - dz * nx,
       friction = abs(along)
-    const correction = clamp((depth - 0.002) * 0.76, 0, 0.237) / inv
-    A.x -= nx * correction * weightA
-    A.z -= nz * correction * weightA
-    B.x += nx * correction * weightB
-    B.z += nz * correction * weightB
-    if (a.owner) {
-      a.x -= nx * correction * weightA
-      a.z -= nz * correction * weightA
-    }
-    if (b.owner) {
-      b.x += nx * correction * weightB
-      b.z += nz * correction * weightB
-    }
+    separate(A, B, hit, weightA, weightB)
     const grind = side && friction > 2.1
     contactSound(a, b, nx, nz, approach, friction, side, depth)
     const fresh = B.hurt <= 0 && (approach > 1.26 || grind || depth > 0.11)
@@ -222,10 +238,15 @@ export function clash(h, pack, wear) {
       const thorns = 1 + a.spike + (A.id === 'rock' ? 0.78 : 0)
       const damageScale = clamp(Math.sqrt(A.mass / B.mass), 0.76, 1.71)
       const amount = (0.86 + severity * 6.73) * (side ? thorns : 1) * damageScale * (1 + 0.87 * A.boost)
-      if (severity > 0.46) buckle(a, x, y, z, severity * 0.31, 0, stats)
+      if (severity > 0.46)
+        buckle(a, x, y, z, severity * 0.38, severity > 0.67 && A.crumple < 10 ? 2 : 0, stats)
       const push = (side ? 1.4 + severity * 2.95 : severity * 0.93) * (1 + 0.68 * A.boost)
       if (B.order !== 3) force += push / inv
-      if (a.owner) A.tow += lr * 0.051
+      if (a.owner) {
+        // Update the hitch here so subsequent contacts see the correct yaw.
+        A.tow += lr * 0.051
+        trailer(A, 0)
+      }
       damage(B, amount, x, y, z, lr, true, b, true)
     } else if (!rider && fresh && approach > 6.5) {
       B.hurt = 0.31
@@ -250,47 +271,99 @@ export function clash(h, pack, wear) {
     if (B.dead) B.spin += B.yawRate * 0.87
     return rider && nx * sin(A.a) - nz * cos(A.a) > 0.21 ? 1 : 0
   }
-  // Sliding wrecks are light, movable obstacles. A collision can carry
-  // through the pack, but no wreck can repeatedly score the same contact.
-  function carom(c, bodies, dt) {
-    c.rebound -= dt
-    if (c.rebound > 0 || c.lift > 2.21 || c.dead < 0.06) return
-    for (let a of bodies) {
-      const live = a.owner || a
-      if (live.dead || live === c || c.touched.has(live.rank)) continue
-      const q = overlap(a, c)
-      if (!q || q.depth < 0.074) continue
-      const dx = live.dx - c.dx,
-        dz = live.dz - c.dz
-      const approach = dx * q.nx + dz * q.nz
-      if (approach < 4.81) continue
-      c.touched.add(live.rank)
-      const side = Math.sign(q.nx * cos(a.a) + q.nz * sin(a.a)) || 1
-      const force = min(19, approach) * 0.81
-      const share = c.mass / (c.mass + live.mass * (live.order ? 8.75 : live.player ? 5.26 : 1.96))
-      live.dx -= q.nx * force * share
-      live.dz -= q.nz * force * share
-      c.dx += force * ((1 - share) * q.nx - side * 0.36 * q.nz)
-      c.dz += force * ((1 - share) * q.nz + side * 0.36 * q.nx)
-      c.spin += side * 1.36
-      c.rise = max(c.rise, 1.38)
-      c.rebound = 0.12
+  // The time limit controls sound and damage only. A grounded wreck
+  // continues transferring momentum on every step, including at walking speed.
+  function carom(a, b, q) {
+    const A = a.owner || a,
+      B = b.owner || b
+    const ia = 1 / mass(A),
+      ib = 1 / mass(B)
+    separate(A, B, q, ia, ib)
+    const { nx, nz, x, z } = q
+    const ra = (z - a.z) * nx - (x - a.x) * nz,
+      rb = (z - b.z) * nx - (x - b.x) * nz
+    const ja = (2.4 * ia) / (a.L * a.L + a.W * a.W),
+      jb = (2.4 * ib) / (b.L * b.L + b.W * b.W)
+    const dx = A.dx - B.dx,
+      dz = A.dz - B.dz
+    const closing =
+      dx * nx + dz * nz - clamp(ra * (A.dead ? A.spin : A.yawRate), -5, 5) + clamp(rb * B.spin, -5, 5)
+    if (closing <= 0) return 0
+    const impulse = (closing * (closing > 3 ? 1.23 : 1)) / (ia + ib + ra * ra * ja + rb * rb * jb)
+    const drag = clamp((dx * nz - dz * nx) / (ia + ib), -impulse * 0.31, impulse * 0.31)
+    const fx = nx * impulse + nz * drag,
+      fz = nz * impulse - nx * drag
+    A.dx -= fx * ia
+    A.dz -= fz * ia
+    B.dx += fx * ib
+    B.dz += fz * ib
+    if (A.dead) A.spin = clamp(A.spin + ra * impulse * ja, -7, 7)
+    else A.yawRate = clamp(A.yawRate + ra * impulse * ja * (A.player ? 0.22 : 0.65), -3, 3)
+    B.spin = clamp(B.spin - rb * impulse * jb, -7, 7)
+    const front = A.player && nx * sin(A.a) - nz * cos(A.a) > 0.35
+    if (closing > 3.6 && B.rebound <= 0) {
+      B.rebound = 0.16
+      const side = Math.sign(nx * cos(a.a) + nz * sin(a.a)) || 1
+      B.rise = max(B.rise, min(2.4, closing * 0.18))
       stats.rebounds++
-      burst(q.x, a.y + 0.48, q.z, 14, live.dx * 0.48, live.dz * 0.48)
-      if (live.player) {
+      burst(x, a.y + 0.49, z, 13, A.dx * 0.48, A.dz * 0.48)
+      if (closing > 6.4) buckle(b, x, a.y + 0.68, z, clamp(closing / 20, 0.35, 0.84), 3, stats)
+      if (A.player) {
         bodyHit(side * 0.78)
-        shake = max(shake, 0.24)
-        live.impactRoll = -side * 0.065
-        wear(0.007 * clamp(force / 12) * (1 - 0.65 * live.boost))
-      } else {
-        live.stun = live.order ? 0.03 : 0.229
-        live.yawRate += side * (live.order ? 0.22 : 1.17)
-        damage(live, min(9, force * (live.order ? 0.115 : 0.45)), q.x, a.y + 0.748, q.z, -side, true, a)
+        shake = max(shake, 0.28)
+        A.impactRoll = -side * 0.064
       }
-      return
+      // Score only the first hard secondary hit per pair.
+      if (!A.dead && !B.touched.has(A)) {
+        B.touched.add(A)
+        if (A.player) wear(0.007 * clamp(closing / 12) * (1 - 0.65 * A.boost))
+        else {
+          A.stun = A.order ? 0.03 : 0.229
+          damage(A, min(9, closing * (A.order ? 0.1 : 0.43)), x, a.y + 0.748, z, -side, true, a)
+        }
+      }
     }
+    return front
+  }
+  // Solve compound bodies together so an impulse on a trailer also
+  // moves its tractor. Iterate only positional constraints after impact.
+  function solve(bodies) {
+    let blocked = false
+    for (let pass = 0; pass < 10; pass++) {
+      let worst = 0
+      for (let j = 0; j < bodies.length; j++)
+        for (let k = j + 1; k < bodies.length; k++) {
+          const a = bodies[j],
+            b = bodies[k],
+            A = a.owner || a,
+            B = b.owner || b
+          if (A === B) continue
+          const q = overlap(a, b)
+          if (!q) continue
+          // Clearance is measured from the lowest point of the rotated
+          // chassis. An upside-down car on its roof is still an obstacle.
+          if (
+            (!a.owner && A.dead && A.clearance > B.height + 0.12) ||
+            (!b.owner && B.dead && B.clearance > A.height + 0.12)
+          )
+            continue
+          worst = max(worst, q.depth)
+          if (pass) separate(A, B, q, 1 / mass(A), 1 / mass(B))
+          else if (
+            B.dead
+              ? carom(a, b, q)
+              : A.dead
+                ? carom(b, a, { ...q, nx: -q.nx, nz: -q.nz })
+                : collide(a, b, q)
+          )
+            blocked = true
+        }
+      if (!worst || (pass && worst < 0.003)) break
+    }
+    return blocked
   }
   function tumble(c, dt) {
+    c.rebound -= dt
     const age = 3.6 - c.dead
     c.dead = max(0.00001, c.dead - dt)
     c.a += c.spin * dt
@@ -317,6 +390,7 @@ export function clash(h, pack, wear) {
       if (age > 0.76 && abs(c.angular) < 3.1)
         c.angular += dt * (Math.round(c.bank / PI) * PI - c.bank) * 22
     }
+    c.clearance = c.lift - floor
     c.spin *= exp(-dt * (c.lift > floor + 0.1 ? 0.55 : 1.85))
     const drag = exp(-dt * (c.lift > floor + 0.1 ? 0.29 : 1.42))
     c.dx *= drag
@@ -330,16 +404,22 @@ export function clash(h, pack, wear) {
     if (c.rear) surface(c.rear)
     c.y += c.lift
     if (c.boom > 0 && (c.boom -= dt) <= 0) {
+      const shell = c.rear || c
+      const x = shell.x - shell.W * cos(shell.a),
+        z = shell.z - shell.W * sin(shell.a)
+      buckle(shell, x, shell.y + 1.56, z, 1, c.mass > 2 ? 8 : 4, stats)
+      if (!c.bike && c.mass > 1.11) shearWheel(c, c.W, c.L * 0.68, stats)
       fx.erupt(c.x, c.y + c.height * 0.39, c.z, c.dx, c.dz, min(1.54, c.mass), c)
       burst(c.x, c.y + 1.14, c.z, 23, c.dx, c.dz)
     }
   }
-  function step(dt, time) {
+  function step(dt, time, bodies) {
     shake *= exp(-13 * dt)
     let best = null,
       range = 27,
       close = 1e4
     for (let c of pack) {
+      if (c.riderOut) c.fall = min(1, c.fall + dt * 3.8)
       if (c.dead) continue
       const dx = c.x - h.x,
         dz = c.z - h.z,
@@ -396,7 +476,7 @@ export function clash(h, pack, wear) {
       const turn = wrap(atan2(dx, -dz) - h.a - h.aim)
       h.aim += clamp(turn, -dt * 5.93, dt * 5.93)
       h.pitch = atan2(best.y + best.height * 0.7 - h.y - h.seat[1] - 0.431, max(d, 1.2))
-      if (s.reply < 0 && d < 22 && !best.stun) {
+      if (s.reply < 0 && d < 22 && !best.stun && !best.riderOut) {
         s.reply = 1.89 + rand() * 0.71 - stats.pressure * 0.194
         best.kick = 1
         replySound(side, best, d)
@@ -425,7 +505,14 @@ export function clash(h, pack, wear) {
           const span = h.alt ? 0.155 + d * 0.008 : 0.021 + d * 0.00115
           s.flight = { c: best, dx: 0, dz: 0, after: span, span, alternate: h.alt, contact: true }
           h.kick = h.alt ? 1 : 0.65
-          s.aim.set(best.x, best.y + best.height * 0.69, best.z)
+          if (best.mass > 1.4 && !best.riderOut && !h.alt) {
+            const [x, y, z] = best.seat
+            s.aim.set(
+              best.x + x * cos(best.a) - z * sin(best.a),
+              best.y + y + 0.44,
+              best.z + x * sin(best.a) + z * cos(best.a),
+            )
+          } else s.aim.set(best.x, best.y + best.height * 0.69, best.z)
           volley(side * 0.61, h.alt, s.cycle, s.remaining === (h.alt ? 2 : 13))
         }
       }
@@ -433,7 +520,7 @@ export function clash(h, pack, wear) {
     fx.step(dt)
     fire.step(dt, stats)
     simulateFX(dt)
-    stepScrap(dt, h)
+    stepScrap(dt, h, false, bodies, stats)
     return close
   }
   function wreck(c) {
@@ -487,7 +574,7 @@ export function clash(h, pack, wear) {
     arc(active ? s.flight : null)
     returnFlash.visible = tracer.visible = false
     uni.reply.value.w = 0
-    if (active && riposte && !riposte.c.dead) {
+    if (active && riposte && !riposte.c.dead && !riposte.c.riderOut) {
       const { c, x, z, elapsed } = riposte
       c.rider.tip.getWorldPosition(origin)
       target.set(x, h.y + h.height * 0.7, z)
@@ -508,5 +595,5 @@ export function clash(h, pack, wear) {
     fire.draw()
     return shake
   }
-  return { draw, step, reset, wreck, fallout, tumble, collide, carom }
+  return { draw, step, reset, wreck, fallout, tumble, solve }
 }
