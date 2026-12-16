@@ -121,12 +121,31 @@ const controls = require('./controls.cjs')
         panels = 0,
         rider = 0
       const count = (name) => m.scene.children.filter((c) => c.visible && c.name === name).length
+      const seen = new Map()
+      const sampled = new Set()
+      const lessMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
       for (let i = 0; i < 26 * 120 && m.state.mode === 'play'; i++) {
         if (keys.has(i)) keys.get(i) ? m.press(keys.get(i)) : m.lift()
         m.advance()
         if (i % 23 === 0) {
           m.view(5 / 120)
-          visible += count('Yellow confirmation')
+          for (const cue of m.feedback.children) {
+            if (!cue.visible) {
+              seen.delete(cue)
+              continue
+            }
+            const { gold, stroke } = cue.material.uniforms
+            if (gold.value) visible++
+            const label = gold.value ? 'gold' : 'white'
+            const { x: gap, y: span, z: width, w: alpha } = stroke.value
+            check(
+              span > 0 && width > 0 && width < 3 && gap > 2 && alpha >= 0 && alpha <= 1,
+              'Marker size or opacity',
+            )
+            if (seen.get(cue) > gap + 0.5) sampled.add(label + ' snap')
+            if (alpha < 0.8) sampled.add(label + ' fade')
+            seen.set(cue, gap)
+          }
           wheel = Math.max(wheel, count('Loose wheel'))
           panels = Math.max(panels, count('Torn metal'))
           rider += m.police.filter((c) => c.riderOut && !c.rider.g.visible).length
@@ -166,6 +185,10 @@ const controls = require('./controls.cjs')
       }
       const { stats: s } = m.state
       check(maxDepth < 0.01, 'Hull overlap ' + maxDepth + ' for ' + JSON.stringify(pair))
+      for (const key of ['white', 'gold']) {
+        check(sampled.has(key + ' fade'), 'Missing fade on ' + key)
+        if (!lessMotion) check(sampled.has(key + ' snap'), 'Missing snap on ' + key)
+      }
       const result = { peak, sliding, maxDepth, near, wheel, panels, visible, rider, stats: s }
       check(
         visible && rider && wheel && panels > 6 && s.ricochets > 0 && s.confirmations >= 2,
@@ -173,7 +196,7 @@ const controls = require('./controls.cjs')
       )
       select('doof')
       check(
-        !count('Yellow confirmation') && !count('Torn metal') && !count('Loose wheel'),
+        !m.feedback.children.some((cue) => cue.visible) && !count('Torn metal') && !count('Loose wheel'),
         'Debris survived reset',
       )
       return result

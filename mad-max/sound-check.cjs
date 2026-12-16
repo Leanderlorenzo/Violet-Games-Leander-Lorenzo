@@ -4,8 +4,13 @@ const clips = require('./bank.json')
 const load = (name) =>
   new Function(
     'module',
-    buildSync({ entryPoints: [name], bundle: true, format: 'cjs', define: { DEBUG: 'true' }, write: false })
-      .outputFiles[0].text + '\nreturn module.exports',
+    buildSync({
+      entryPoints: [name],
+      bundle: true,
+      format: 'cjs',
+      define: { DEBUG: 'true' },
+      write: false,
+    }).outputFiles[0].text + '\nreturn module.exports',
   )({})
 const { calls, pulse, sounds } = load('foley.js')
 const { sample } = load('bank.js')
@@ -65,6 +70,7 @@ const ac = {
   createBuffer(n, len, hz) {
     const data = new Float32Array(len)
     return {
+      sampleRate: hz,
       duration: len / hz,
       getChannelData() {
         return data
@@ -87,6 +93,30 @@ for (let name of Object.keys(clips)) {
   hashes.add(require('crypto').createHash('sha256').update(y).digest('hex'))
 }
 assert.equal(hashes.size, Object.keys(clips).length)
+const { hitCues, snapTime } = load('hit-cues.js')
+const shapes = hitCues(ac)
+const notes = new Set()
+for (const [name, group] of Object.entries(shapes)) {
+  const gold = name !== 'hit',
+    snap = snapTime(gold, name === 'rider')
+  for (const clip of group) {
+    const pcm = clip.getChannelData(0)
+    assert(pcm.every((x) => Number.isFinite(x) && Math.abs(x) <= 1))
+    assert.equal(Math.abs(pcm.at(-1)), 0)
+    assert(clip.duration < (gold ? 0.25 : 0.08))
+    for (const t of [0, snap]) {
+      const start = Math.floor(t * clip.sampleRate)
+      const accent = pcm.slice(start, start + Math.floor(0.015 * clip.sampleRate))
+      assert(
+        accent.some((x) => Math.abs(x) > 0.15),
+        name + ' missing accent at ' + t,
+      )
+    }
+    notes.add(require('node:crypto').createHash('sha256').update(pcm).digest('hex'))
+  }
+}
+assert.equal(notes.size, 8)
+console.log('PASS. Eight short marker cues with timed accents and silent tails.')
 const h = { x: 0, z: 0, dx: 0, dz: -15, v: 15, a: 0, mass: 3, id: 'rig', spike: 0.4, player: true }
 const fx = sounds(ac, node(), node())
 fx.start(h)
@@ -107,4 +137,11 @@ assert(fx.debug.counts.scrape === 30)
 assert(fx.debug.counts.drift === 30)
 assert(fx.debug.maxVoices <= 40)
 assert(pulse(true, 0.21) > 0.15 && pulse(true, 0.72) > 0.97)
-console.log('PASS', hashes.size, 'unique sound buffers,', lineup.length, 'vehicle profiles.', fx.debug.counts)
+console.log(
+  'PASS',
+  hashes.size,
+  'unique sound buffers,',
+  lineup.length,
+  'vehicle profiles.',
+  fx.debug.counts,
+)

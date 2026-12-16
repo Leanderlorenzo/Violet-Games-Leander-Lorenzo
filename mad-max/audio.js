@@ -1,3 +1,4 @@
+import { hitCues } from './hit-cues.js'
 import { soundBank } from './reports.js'
 import { score } from './score.js'
 export { musicReady } from './score.js'
@@ -43,7 +44,7 @@ export function audioStart(hero) {
     motor.connect(out)
     const musicBus = ac.createGain()
     musicLevel = ac.createGain()
-    confirmations = [stamp(false), stamp(true)]
+    confirmations = hitCues(ac)
     musicLevel.gain.value = 0.956
     musicBus.connect(musicLevel).connect(motor)
     sfx = sounds(ac, motor, musicBus)
@@ -178,71 +179,25 @@ export function replySound(pan, c, distance) {
       0.851,
     )
 }
-// A snapped latch with a short, double-struck metallic ring. Bake two
-// related cues once so the mix stays responsive in a chain collision.
-function stamp(rider) {
-  const hz = ac.sampleRate
-  const cue = ac.createBuffer(1, Math.ceil(0.355 * hz), hz)
-  const pcm = cue.getChannelData(0)
-  const tau = Math.PI * 2
-  let seed = 1741,
-    low = 0,
-    mid = 0
-  for (let i = 0; i < pcm.length; i++) {
-    const t = i / hz
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
-    const noise = seed / 2147483648 - 1
-    low += (noise - low) * (1 - Math.exp(-2400 / hz))
-    mid += (noise - mid) * (1 - Math.exp(-25000 / hz))
-    const hit = Math.min(1, t * 2200) * Math.exp(-t * 106)
-    const tail = t - (rider ? 0.048 : 0.062)
-    const strike = 1.84 * (mid - low) * hit
-    const body = sin(tau * (t * (rider ? 134 : 87) + 2.3 * (1 - Math.exp(-t * 119))))
-    let wave = strike + body * 0.71 * Math.exp(-t * 32) + 0.22 * sin(tau * t * 798) * Math.exp(-t * 47)
-    if (tail > 0) {
-      const f = (rider ? 1336 : 987) * tau
-      const ring = tail * f + 0.99 * (1 - Math.exp(-tail * 135))
-      wave +=
-        Math.min(1, tail * 1290) *
-        (1.22 * (mid - low) * Math.exp(-tail * 162) +
-          0.29 * sin(ring) * Math.exp(-tail * 24) +
-          0.21 * sin(ring * 1.51) * Math.exp(-tail * 30) +
-          0.17 * sin(ring * 2.73) * Math.exp(-tail * 58))
-    }
-    pcm[i] = Math.tanh(wave * 1.14) * clamp((0.355 - t) * 100)
-  }
-  return cue
-}
+// Keep the physical metal impact panned toward the target. The shorter
+// feedback stays closer to centre, even on one small phone speaker.
 export function ping(n, pan, final, rider = false) {
-  sfx?.hit(pan, final)
-  if (!ac) return
+  if (!ac || stopped) return
+  sfx.hit(pan, final)
   const t = ac.currentTime
-  if (final) {
-    const hit = ac.createBufferSource()
-    hit.buffer = confirmations[Number(rider)]
-    hit.playbackRate.value = 1 + 0.026 * sin(4.12 * n)
-    const volume = ac.createGain()
-    volume.gain.value = rider ? 0.73 : 0.96
-    hit.connect(volume).connect(stereo(pan * 0.39))
-    hit.start()
-    const level = musicLevel.gain
-    level.cancelScheduledValues(t)
-    level.setTargetAtTime(rider ? 0.765 : 0.61, t, 0.008)
-    level.setTargetAtTime(0.956, t + 0.105, 0.06)
-    return
-  }
-  const p = stereo(pan),
-    tone = 1127 + 131 * sin(n * 4.2)
-  for (const [shape, hz, amp, dur] of [
-    ['noise', 0, 0.135, 0.076],
-    ['sine', tone, 0.047, 0.079],
-    ['triangle', tone * 1.69, 0.041, 0.068],
-  ]) {
-    const o = generator(shape, hz, amp, 'bandpass', hz || 3600, hz ? 0.95 : 1.43, p)
-    if (o.f) o.f.exponentialRampToValueAtTime(hz * 0.87, t + dur)
-    o.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-    o.osc.stop(t + dur + 0.013)
-  }
+  const hit = ac.createBufferSource()
+  const sounds = final ? (rider ? confirmations.rider : confirmations.wreck) : confirmations.hit
+  hit.buffer = sounds[n % sounds.length]
+  hit.playbackRate.value = 1 + (final ? 0.016 : 0.032) * sin(4.12 * n)
+  const volume = ac.createGain()
+  volume.gain.value = final ? (rider ? 0.85 : 1.01) : 0.635 + 0.025 * sin(n * 2.61)
+  hit.connect(volume).connect(stereo(pan * (final ? 0.31 : 0.46)))
+  hit.start(t)
+  if (!final) return
+  const level = musicLevel.gain
+  level.cancelScheduledValues(t)
+  level.setTargetAtTime(rider ? 0.765 : 0.61, t, 0.008)
+  level.setTargetAtTime(0.956, t + 0.1, 0.06)
 }
 
 // A brief swell as the flame catches, then a softer, ragged tail.

@@ -304,8 +304,8 @@ export function sounds(ac, out, music) {
   }
   function hit(pan, fatal) {
     const pitch = 0.763 + rand() * 0.673
-    play(pick(rings), fatal ? 0.249 : 0.113, pan, pitch, 0.002, 0.131 + rand() * 0.096)
-    if (fatal) play('mechanical2', 0.184, pan * 0.62, 0.818 + rand() * 0.34, 0.114)
+    play(pick(rings), fatal ? 0.168 : 0.083, pan, pitch, 0.002, 0.084 + rand() * 0.065)
+    if (fatal) play('mechanical2', 0.092, pan * 0.62, 0.818 + rand() * 0.34, 0.075, 0.127)
   }
   function volley(pan, alt, cycle, opening) {
     if (alt) {

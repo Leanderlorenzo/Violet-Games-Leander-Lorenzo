@@ -378,8 +378,7 @@ void main(){
 }`
 
 export const outline = `
-varying vec2 v;
-uniform sampler2D pic,zbuf;
+uniform highp sampler2D pic,zbuf;
 uniform vec2 px;
 uniform float impact;
 float eyeDepth(vec2 u){
@@ -391,18 +390,41 @@ float difference(vec3 a,vec3 b){
  return max(d.x,max(d.y,d.z));
 }
 void main(){
- float w=clamp(.00125/px.y,.79,1.85);
- vec2 p=v;
+ // Alpha identifies the material. Read it from the exact centre pixel,
+ // never a blend of sky and sand that falls in the vehicle ink range.
+ vec2 p=gl_FragCoord.xy*px;
+ vec4 mid=texelFetch(pic,ivec2(gl_FragCoord.xy),0);
+ float field=mid.a;
+ bool desert=field>.96||field<.17;
+ float w=desert?1.:clamp(.00125/px.y,.79,1.85);
  vec2 a=vec2(px.x,0.)*w;
  vec2 b=vec2(0.,px.y)*w;
- vec4 mid=texture2D(pic,p), l=texture2D(pic,p-a),r=texture2D(pic,p+a),u=texture2D(pic,p+b),d=texture2D(pic,p-b);
+ vec4 l=texture2D(pic,p-a),r=texture2D(pic,p+a),u=texture2D(pic,p+b),d=texture2D(pic,p-b);
  float z=eyeDepth(p);
+ // Resolve just the far silhouette with a small tent filter. Reject
+ // foreground ink (crew, flags, skull) even when it crosses the skyline.
+ if(desert&&z>42.){
+  vec4 tags=vec4(l.a,r.a,u.a,d.a);
+  bool crestPixel=field>.96?any(lessThan(tags,vec4(.17))):any(greaterThan(tags,vec4(.96)));
+  vec3 hue=mid.rgb;
+  if(crestPixel){
+   vec4 weights=step(vec4(.96),tags)+step(tags,vec4(.17));
+   vec3 sum=mid.rgb*8.+2.*(l.rgb*weights.x+r.rgb*weights.y+u.rgb*weights.z+d.rgb*weights.w);
+   float total=8.+2.*dot(weights,vec4(1.));
+   for(int i=0;i<4;i++){
+    vec4 next=texture2D(pic,p+(i<2?a:-a)+(i%2==0?b:-b));
+    if(next.a<.17||next.a>.96){sum+=next.rgb;total+=1.;}
+   }
+   hue=sum/total;
+  }
+  gl_FragColor=vec4(hue+impact*.033*vec3(1.,.31,.089),1.);
+  return;
+ }
  vec4 adj=vec4(eyeDepth(p-a),eyeDepth(p+a),eyeDepth(p+b),eyeDepth(p-b));
  vec4 side=adj-z;
  float delta=max(max(side.x,side.y),max(side.z,side.w))/z;
  float crest=max(abs(side.x+side.y),abs(side.z+side.w))/z;
  float c=max(max(difference(mid.rgb,l.rgb),difference(mid.rgb,r.rgb)),max(difference(mid.rgb,u.rgb),difference(mid.rgb,d.rgb)));
- float field=mid.a;
  float outline=smoothstep(.006,.046,delta)*smoothstep(.002,.018,crest);
  float seam=smoothstep(.0036,.016,crest)*smoothstep(.027,.16,c);
  float line=0.;
@@ -423,7 +445,7 @@ void main(){
  }else if(field>.17){
   line=seam*.43;
  }else{
-  line=.26*smoothstep(.20,.35,c)*step(0.,side.y+side.x);
+  line=.26*smoothstep(.20,.35,c)*step(0.,side.y+side.x)*(1.-smoothstep(26.,42.,z));
   outline=0.;
  }
  if(z>72.)line*=.55;

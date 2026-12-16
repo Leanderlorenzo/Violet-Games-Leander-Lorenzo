@@ -49,6 +49,11 @@ https://opengameart.org/content/mechanical-sounds
 CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
 Trimmed, layered with resonant plate models, repitched and filtered.
 
+Hitmarker Sound Effect.mp3 by aruscio28, Freesound
+https://freesound.org/people/aruscio28/sounds/322640/
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+Trimmed to the attack, normalised, resampled and mixed with metal and mechanical recordings.
+
 MAD MAX chase music
 The Wreck by Zander Noriega
 https://soundcloud.com/zander-noriega

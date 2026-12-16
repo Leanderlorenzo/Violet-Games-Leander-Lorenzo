@@ -19,6 +19,8 @@ export function group(p) {
   return g
 }
 export const scene = new T.Scene(),
+  feedback = new T.Scene(),
+  feedbackDepth = { value: null },
   camera = new T.PerspectiveCamera(64, 1, 0.25, 690)
 const random = rng(986),
   size = 64,
@@ -254,7 +256,7 @@ export function setup(canvas) {
       impact: { value: 0 },
     },
     vertexShader: `
- varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+ void main(){gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader: outline,
   })
   postScene.add(new T.Mesh(new T.PlaneGeometry(2, 2), post))
@@ -304,6 +306,8 @@ export function setup(canvas) {
   }
   resize()
   addEventListener('resize', resize)
+  feedbackDepth.value = frame.depthTexture
+  const visibleCue = (cue) => cue.visible
   function draw(x, z, t, hit, dial) {
     uni.time.value = t
     post.uniforms.impact.value = hit
@@ -327,6 +331,13 @@ export function setup(canvas) {
     }
     renderer.setRenderTarget(null)
     renderer.render(postScene, postCam)
+    // Subpixel bevels need their own coverage, outside the chassis ink
+    // pass. Keep the world camera and the original scene depth for hits.
+    if (feedback.children.some(visibleCue)) {
+      renderer.autoClear = false
+      renderer.render(feedback, camera)
+      renderer.autoClear = true
+    }
   }
   draw.adapt = adapt
   return draw

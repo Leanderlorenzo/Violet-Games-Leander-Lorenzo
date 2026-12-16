@@ -1,4 +1,22 @@
-import { T, scene, camera, Build, group, mesh, uni, PI, cos, sin, clamp, exp, max, min } from './core.js'
+import {
+  T,
+  scene,
+  feedback,
+  feedbackDepth,
+  camera,
+  Build,
+  group,
+  mesh,
+  uni,
+  PI,
+  cos,
+  sin,
+  clamp,
+  exp,
+  max,
+  min,
+} from './core.js'
+import { snapTime } from './hit-cues.js'
 import { smoke } from './effects.js'
 import { flashMesh, strike } from './cels.js'
 export function strobes(h) {
@@ -30,28 +48,7 @@ export function strobes(h) {
     return m
   })
   const core = flashMesh(parent)
-  // A segmented white hit marker built out of small beveled prisms in
-  // the same world space as the metal chips. The hull occludes it.
-  const marker = group(scene)
-  // Each notch has a charcoal edge behind the raised white face so it
-  // stays legible against orange fire, pale roofs and dark asphalt.
-  function blade(length, w, tip) {
-    const b = new Build()
-    b.tube([0, -0.023, -0.066], [0, length + 0.027, -0.066], w + 0.027, tip + 0.024, 0x150d13, 0, 6)
-    b.tube([0, 0, 0], [0, length, 0], w, tip, 0xffffff, 42, 6)
-    return b.geo()
-  }
-  const notch = blade(0.31, 0.044, 0.066),
-    point = blade(0.111, 0.068, 0.054)
-  const arms = Array.from({ length: 4 }, (_, i) => {
-    const piece = mesh(notch, marker),
-      tip = mesh(point, marker)
-    const a = -PI * 0.25 - i * PI * 0.5
-    piece.rotation.z = tip.rotation.z = a
-    piece.layers.set(3)
-    tip.layers.set(3)
-    return { piece, tip, x: -sin(a), y: cos(a) }
-  })
+  const marker = cue(false)
   const sight = new T.Vector3()
   let previous = null,
     localX = 0,
@@ -128,12 +125,11 @@ export function strobes(h) {
           streak.visible = true
         }
       }
-      const duration = 0.149
+      const duration = 0.141
       marker.visible = !!s.mark && !s.mark.down && !s.mark.car.dead && age < duration
       if (marker.visible) {
         const { car, dx, dz, hp } = s.mark
-        const u = age / duration,
-          w = cos(car.a),
+        const w = cos(car.a),
           q = sin(car.a)
         const x = car.x + dx * w - dz * q,
           z = car.z + dx * q + dz * w
@@ -151,113 +147,165 @@ export function strobes(h) {
         )
         sight.subVectors(camera.position, marker.position).normalize()
         marker.position.addScaledVector(sight, car.aircraft ? 2.51 : 1.91)
-        marker.quaternion.copy(camera.quaternion)
-        const size = clamp(
-          camera.position.distanceTo(marker.position) * Math.tan((camera.fov * PI) / 360) * 0.032,
-          0.47,
-          1.26,
-        )
-        const snap = 1 - clamp(age / 0.054)
-        const pop = 1.12
-        marker.scale.setScalar(size * pop)
-        const exit = clamp((u - 0.57) / 0.43)
-        const spread = 0.135 + 0.157 * snap * snap + exit * exit * 0.123
-        const remain = Math.ceil(hp * 4)
-        for (let i = 0; i < 4; i++) {
-          const { piece, tip, x, y } = arms[i]
-          piece.position.set(x * spread, y * spread, 0)
-          piece.scale.set((1.02 + 0.19 * snap) * (1 - exit ** 3), 1 - exit ** 2, 1 - exit ** 2)
-          tip.visible = i < remain
-          if (tip.visible) {
-            const r = spread + 0.42
-            tip.position.set(x * r, y * r, 0)
-            tip.scale.setScalar(1 - exit ** 2)
-          }
-        }
+        pulse(marker, age, duration, Math.ceil(hp * 4))
       } else previous = null
     },
   }
 }
 
-// Confirmations survive the next burst. The black ferrules and yellow
-// faces are separate pieces so the flare and smoke can't erase the cross.
-function confirmations() {
-  const dark = new Build(),
-    gold = new Build(),
-    chips = new Build()
-  for (let k = 0; k < 4; k++) {
-    const a = PI * (0.25 + k * 0.5),
-      p = (r) => [r * cos(a), r * sin(a), 0]
-    dark.tube(p(0.092), p(0.7), 0.089, 0.134, 0x27180d, 0, 6)
-    gold.tube(p(0.144), p(0.644), 0.055, 0.087, 0xffdc17, 0, 6)
-    chips.tube(p(0.77), p(0.95), 0.074, 0.046, 0xffe85e, 0, 5)
-  }
-  const shapes = [dark.geo(), gold.geo(), chips.geo()]
-  const mat = new T.ShaderMaterial({
-    vertexShader: `attribute vec3 tint; varying vec3 ink;
-      void main(){ ink=tint; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `varying vec3 ink;void main(){gl_FragColor=vec4(ink,1.);}`,
+// The four strikes and their loose tips share one set of bevelled prisms.
+// Transform them in a single draw, with a soft outer edge just under a pixel.
+const steel = new Build()
+for (let i = 0; i < 8; i++) steel.tube([0, 0, 0], [0, 1, 0], 1, 1, 0xffffff, i, 8)
+const dies = steel.geo()
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+function cue(gold) {
+  const material = new T.ShaderMaterial({
+    uniforms: {
+      worldDepth: feedbackDepth,
+      gold: { value: gold },
+      stroke: { value: new T.Vector4() },
+      fleck: { value: new T.Vector4() },
+      gleam: { value: 0 },
+    },
+    vertexShader: `
+      attribute float kind;
+      uniform vec4 stroke,fleck;
+      varying vec4 face;
+      varying vec3 bevel;
+      void main(){
+        float i=mod(kind,4.);
+        bool chip=kind>3.5;
+        float span=chip?fleck.y:stroke.y;
+        float r=chip?fleck.x:stroke.x;
+        float halfWidth=.5*stroke.z*(chip?.88:1.);
+        float opacity=stroke.w*(chip?fleck.z*step(i+.5,fleck.w):1.);
+        float along=mix(-1.7,span+1.7,position.y);
+        float across=position.x*(halfWidth+1.75)/.92387953;
+        float a=.785398163+i*1.570796327;
+        vec2 xy=mat2(cos(a),sin(a),-sin(a),cos(a))*vec2(r+along,across);
+        face=vec4(across,along,span,opacity);
+        bevel=vec3(halfWidth,position.z,chip?1.:0.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(xy,position.z*halfWidth,1.);
+      }`,
+    fragmentShader: `
+      uniform highp sampler2D worldDepth;
+      uniform bool gold;
+      uniform float gleam;
+      varying vec4 face;
+      varying vec3 bevel;
+      void main(){
+        // Thin raised enamel, narrower toward the centre of the cross.
+        float t=clamp(face.y/max(.01,face.z),0.,1.);
+        float edge=max(abs(face.x)-bevel.x*mix(.78,1.08,t),max(-face.y,face.y-face.z));
+        float feather=clamp(fwidth(edge)*.43,.24,.73);
+        float rim=gold?.92:.69;
+        float alpha=face.w*(1.-smoothstep(rim-feather,rim+feather,edge));
+        if(alpha<.006)discard;
+        if(!gold&&gl_FragCoord.z>texelFetch(worldDepth,ivec2(gl_FragCoord.xy),0).r+.00004)discard;
+        float inside=1.-smoothstep(-feather,feather,edge);
+        vec3 metal=gold?mix(vec3(1.,.88,.32),vec3(1.,.638,.095),t):vec3(1.,.998,.968);
+        metal=mix(metal,vec3(1.,1.,.91),gleam*.4+bevel.z*.145);
+        metal*=.88+.14*abs(bevel.y);
+        gl_FragColor=vec4(mix(vec3(.145,.086,.07),metal,inside),alpha*mix(.84,1.,inside));
+      }`,
     transparent: true,
-    side: T.DoubleSide,
     depthWrite: false,
     depthTest: false,
+    side: T.BackSide,
   })
-  mat.forceSinglePass = true
-  const cues = Array.from({ length: 4 }, () => {
-    const pivot = group(scene)
-    pivot.name = 'Yellow confirmation'
-    pivot.visible = false
-    pivot.renderOrder = 200
-    const parts = shapes.map((g, i) => {
-      const m = mesh(g, pivot, mat)
-      m.layers.set(3)
-      m.renderOrder = 201 + i
-      return m
-    })
-    return { pivot, parts }
-  })
+  const m = mesh(dies, feedback, material)
+  m.name = gold ? 'Yellow confirmation' : 'White hit'
+  m.renderOrder = gold ? 2 : 1
+  m.visible = false
+  m.frustumCulled = false
+  return m
+}
+const viewPoint = new T.Vector3(),
+  cameraAxis = new T.Vector3()
+function pulse(m, age, duration, remain = 4, rider = false) {
+  const { gold, stroke, fleck, gleam } = m.material.uniforms
+  const heavy = gold.value,
+    u = clamp(age / duration)
+  const motion = reduced.matches ? 0 : 1
+  // Gather, stop on the second click, then ease apart and lose the tips.
+  const attack = snapTime(heavy, rider)
+  const squeeze = clamp(1 - age / attack) ** 2
+  const kick = clamp((age - attack) / (heavy ? 0.09 : 0.055))
+  const recoil = sin(PI * kick) * (1 - kick)
+  const exit = clamp((u - (heavy ? 0.5 : 0.39)) / (heavy ? 0.5 : 0.61))
+  const fade = exit * exit * (3 - 2 * exit)
+  const gap =
+    (heavy ? 3.7 : 2.95) +
+    motion * ((heavy ? 3.9 : 2.4) * squeeze + 1.18 * recoil + fade * (heavy ? 3.1 : 1.65))
+  const length = (heavy ? 8.35 : 5.75) * (1 + motion * (0.12 * recoil - 0.14 * squeeze - 0.48 * fade))
+  const weight = (heavy ? 2.36 : 1.87) * (1 + 0.12 * recoil - 0.15 * fade)
+  stroke.value.set(gap, length, weight, (1 - fade) * (heavy ? 1 : 0.965))
+  const shed = clamp((u - 0.09) / (heavy ? 0.51 : 0.72))
+  fleck.value.set(
+    gap + length + (heavy ? 2.36 : 1.95) + motion * shed * (heavy ? 4.6 : 1.65),
+    heavy ? 2.3 : 1.32,
+    (1 - shed * shed) * (heavy ? 0.95 : 0.81),
+    remain,
+  )
+  gleam.value = heavy ? clamp(1 - Math.abs(age - attack) / 0.06) : 0
+  m.quaternion.copy(camera.quaternion)
+  if (heavy) m.rotateZ(motion * (-0.113 * squeeze + 0.036 * recoil))
+  // Measure in the camera plane so cues at the sides keep their weight
+  // when the camera pulls back or the GPU trims its render resolution.
+  const depth = viewPoint
+    .copy(camera.position)
+    .sub(m.position)
+    .dot(cameraAxis.set(0, 0, 1).applyQuaternion(camera.quaternion))
+  if (depth <= camera.near) {
+    m.visible = false
+    return
+  }
+  const units = (2 * depth * Math.tan((camera.fov * PI) / 360)) / clamp(innerHeight, 585, 1050)
+  m.scale.setScalar(units * (rider ? 0.86 : 1))
+}
+
+function confirmations() {
+  const cues = Array.from({ length: 4 }, () => ({ pivot: cue(true) }))
   let cursor = 0
   return {
     reset() {
-      for (const q of cues) q.pivot.visible = false
+      cursor = 0
+      for (const q of cues) {
+        q.pivot.visible = false
+        q.car = null
+      }
     },
     add(car, rider) {
-      const q = cues[cursor++ % cues.length]
+      // A wreck upgrades a recent crew hit on the same truck in place.
+      const q = cues.find((c) => c.pivot.visible && c.car === car) || cues[cursor++ % cues.length]
       q.car = car
       q.rider = rider
       q.pivot.visible = true
-      q.age = 0
+      q.age = -1
     },
     draw(dt) {
       for (const q of cues) {
-        const { pivot, car, rider, parts } = q
+        const { pivot, car, rider } = q
         if (!pivot.visible) continue
-        const u = q.age / (rider ? 0.305 : 0.435)
-        q.age += dt
+        q.age = q.age < 0 ? 0 : q.age + dt
+        const duration = rider ? 0.266 : 0.338
+        const u = q.age / duration
         if (u >= 1) {
           pivot.visible = false
+          q.car = null
           continue
         }
-        const [x, y, z] = rider ? car.seat : [0, min(car.height * 0.68, 2.76), 0]
-        const rise = 0.42 + u * 0.74
+        const x = rider ? car.seat[0] : 0,
+          y = rider ? car.seat[1] : min(car.height * 0.68, 2.76),
+          z = rider ? car.seat[2] : 0
+        const rise = 0.38 + (reduced.matches ? 0 : 0.39 * u * (2 - u))
         pivot.position.set(
           car.x + x * cos(car.a) - z * sin(car.a),
           car.y + y + rise,
           car.z + x * sin(car.a) + z * cos(car.a),
         )
-        pivot.quaternion.copy(camera.quaternion)
-        // Keep the cue readable on the wide chase camera as it pulls back.
-        const size =
-          camera.position.distanceTo(pivot.position) *
-          Math.tan((camera.fov * PI) / 360) *
-          (rider ? 0.036 : 0.051)
-        const snap = 1 - clamp(u / 0.177),
-          exit = clamp((u - 0.65) / 0.35)
-        pivot.scale.setScalar(
-          size * (1 + 0.53 * snap * snap + 0.13 * sin(PI * clamp(u / 0.52))) * (1 - exit ** 2),
-        )
-        parts[2].visible = u < 0.47
-        parts[2].scale.setScalar(0.86 + u * 0.998)
+        pulse(pivot, q.age, duration, 4, rider)
       }
     },
   }
