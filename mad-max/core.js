@@ -211,7 +211,9 @@ export const mobile =
   matchMedia('(pointer:coarse)').matches ||
   (navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 1024)
 export function setup(canvas) {
-  document.documentElement.classList.toggle('upright', !mobile)
+  const hosted = parent !== window && new URLSearchParams(location.search).get('phone') === '1'
+  document.documentElement.classList.toggle('upright', !mobile && !hosted)
+  document.documentElement.classList.toggle('desktop', !mobile)
   const renderer = new T.WebGLRenderer({
     canvas,
     powerPreference: 'high-performance',

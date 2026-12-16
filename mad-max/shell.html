@@ -37,8 +37,8 @@
         position: fixed;
         inset: 0;
       }
-      body {container-type:size}
-      html.upright body {
+      main {position:absolute;inset:0;container-type:size}
+      html.upright main {
         width:min(100vw,56.25dvh);
         margin-inline:auto;
       }
@@ -137,7 +137,7 @@
       #end p {
         margin: 2.2vh 0 0;
       }
-      body:has(#end.on) canvas {
+      body:has(#end.on) main canvas {
         filter: brightness(0.58);
       }
       #hud {
@@ -246,9 +246,15 @@
     #health {position:absolute;pointer-events:none;top:max(4.9cqh,calc(env(safe-area-inset-top) + 7px));width:min(53cqw,61cqh,332px);aspect-ratio:224/34;left:50%;transform:translateX(-50%)}
     #help {margin-top:1.1cqh;letter-spacing:.061em}
     #intro:not(.on) button,#end:not(.on) button {visibility:hidden}
+    @media (orientation:landscape) {
+      html.desktop:not(.upright) #sky,html.desktop:not(.upright) #best {top:max(8px,calc(1.5vh + 1px))}
+      html.desktop:not(.upright) #sky {left:calc(2vw + 56px)}
+      html.desktop:not(.upright) #best {right:calc(2vw + 56px)}
+    }
     </style>
   </head>
   <body>
+    <main>
     <canvas
       aria-label="MAD MAX. Tap the left or right half to drift. Hold to tighten the turn. Release to accelerate."
       tabindex="0"
@@ -273,6 +279,7 @@
       <p id="again"></p>
       <button type="button" id="garage">Change vehicle</button>
     </section>
+    </main>
     <script>
       /*ENGINE*/
     </script>

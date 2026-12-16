@@ -25,6 +25,7 @@ import {
 } from './core.js'
 import { vehicle, release, lineup, pose, trailer } from './fleet.js'
 import { surface, sand, level, focus } from './sand.js'
+import { turnControl } from './turn.js'
 import { gauge } from './gauge.js'
 import { clash } from './clash.js'
 import { plume } from './windtrail.js'
@@ -435,6 +436,29 @@ addEventListener('pagehide', () => {
 })
 addEventListener('pageshow', () => wake(true))
 addEventListener('blur', interrupt)
+// Violet rotates the whole handset and resizes the existing frame. Direct
+// desktop launches have no handset, so reveal the additional scene in place.
+if (!mobile && !inPhone && !DEBUG) {
+  const stage = document.querySelector('main')
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  let reveal
+  const toggle = turnControl(document.body, (wide) => {
+    reveal?.cancel()
+    const previous = stage.clientWidth
+    document.documentElement.classList.toggle('upright', !wide)
+    toggle.update(wide)
+    window.dispatchEvent(new Event('resize'))
+    const next = stage.clientWidth
+    if (reduce.matches || next === previous) return
+    const crop = Math.max(0, (next - previous) / 2)
+    reveal = stage.animate(
+      wide
+        ? [{ clipPath: 'inset(0 ' + crop + 'px round 22px)' }, { clipPath: 'inset(0 round 0)' }]
+        : [{ opacity: 0.76 }, { opacity: 1 }],
+      { duration: wide ? 480 : 230, easing: 'cubic-bezier(.22,.77,.25,1)' },
+    )
+  })
+}
 addEventListener('resize', () => {
   if (input !== null) clearTouch()
   wake(true)
@@ -461,7 +485,7 @@ if (inPhone)
     }
   })
 addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.tagName === 'BUTTON') return
+  if ((e.key === 'Enter' || e.code === 'Space') && e.target.tagName === 'BUTTON') return
   if (e.repeat) return
   if (mode === 'intro' && ['[', ']'].includes(e.key)) {
     select(idx + (e.key === '[' ? -1 : 1))
