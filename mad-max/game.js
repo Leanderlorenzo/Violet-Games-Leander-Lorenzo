@@ -69,7 +69,6 @@ let mode = 'load',
   integrity,
   impactUntil,
   impactPeak,
-  lastDamage,
   lastRepair,
   age,
   deploy,
@@ -120,9 +119,9 @@ for (const name of [
     },
   })
 }
-// A single glancing contact can touch cab, wheels and trailer over multiple
-// physics ticks. Charge only the hardest part of each short burst.
-function wear(amount) {
+const wound = { time: -10, side: 0, loss: 0 }
+// Count only the hardest blow while cab, wheels and trailer are in contact.
+function wear(amount, side) {
   if (time >= impactUntil) {
     impactPeak = 0
     impactUntil = time + 0.43
@@ -131,10 +130,15 @@ function wear(amount) {
   if (!cost) return
   impactPeak += cost
   integrity = max(0, integrity - cost)
-  lastDamage = time
+  wound.time = time
+  wound.side = side
+  wound.loss = cost
 }
 const combat = clash(player, police, wear)
-const health = () => integrity * clamp(1 - stopped / 2.12)
+// Start temporary drain with the stall warning. A single frame of
+// deceleration from a ram should never flicker the gauge.
+const stallWarning = 0.18
+const health = () => integrity * clamp((2.12 - stopped) / (2.12 - stallWarning))
 const scoreKey = 'madmax.convoy.distance'
 function loadBest(value) {
   if (!Number.isFinite(value) || value < 0 || value >= 1e8) return
@@ -251,7 +255,8 @@ function reset(retry = false) {
   rand = rng(2718)
   integrity = 1
   impactUntil = impactPeak = 0
-  lastDamage = lastRepair = -10
+  wound.time = lastRepair = -10
+  wound.side = wound.loss = 0
   refit = true
   dial.reset()
   speed = 14.5
@@ -343,7 +348,7 @@ function summary(title, hint) {
 function finish() {
   if (mode !== 'play') return
   mode = 'end'
-  dial.update(health(), time, lastDamage, lastRepair)
+  dial.update(health(), time, wound, lastRepair)
   $('health').hidden = true
   clearTouch()
   ending = 0
@@ -590,7 +595,7 @@ function drivePlayer(dt) {
   if ((!dir && charge < 1) || stopped > 0.05 || speed < 5) charge = 0
   if (abs(steer) > 0.62 && dir) boost = max(0, boost - dt * 1.6)
   // Finish a clean burst to recover a sliver of plating.
-  if (wasBoosting && !boost && time - lastDamage > 1.8 && speed > 22 && integrity > 0 && integrity < 1) {
+  if (wasBoosting && !boost && time - wound.time > 1.8 && speed > 22 && integrity > 0 && integrity < 1) {
     integrity = min(1, integrity + 0.035)
     lastRepair = time
   }
@@ -879,7 +884,7 @@ function display() {
   label('score', floor(distance) + ' M')
   label('street', lineup[idx][1])
   let cue = ''
-  if (stopped > 0.18) cue = 'Stalled   Turn to break free'
+  if (stopped > stallWarning) cue = 'Stalled   Turn to break free'
   else if (hazard && !hazard.dead && hazard.order >= 2) cue = 'Cutoff   Break away'
   else if (charge >= 1) cue = 'Release to boost'
   else if (boost > 0.14) cue = 'Boost'
@@ -890,7 +895,7 @@ function display() {
   else if (time < 4.1 && recordAtLaunch) cue = 'Best  ' + recordAtLaunch + ' m'
   else if (time > 4.1 && time < 8 && !stats.boosts) cue = 'Hold drift   Release for boost'
   label('status', cue)
-  dial.update(health(), time, lastDamage, lastRepair)
+  dial.update(health(), time, wound, lastRepair)
   audioUpdate(
     police,
     time,
@@ -1160,6 +1165,7 @@ if (DEBUG) {
         health: health(),
         ending,
         integrity,
+        wound: { ...wound },
         stopped,
         best: max(best, floor(distance)),
         speed,

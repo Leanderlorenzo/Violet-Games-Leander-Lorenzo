@@ -1,7 +1,7 @@
 // Single lit relief, projected through the same contour pass as the trucks.
 // Each side reads from the skull outwards, so losing health leaves a
 // symmetrical silhouette even when only the last few teeth are lit.
-import { T, Build, clamp, cos, max, exp, mesh } from './core.js'
+import { T, Build, clamp, cos, sin, max, exp, mesh } from './core.js'
 
 function emblem() {
   const b = new Build()
@@ -41,9 +41,9 @@ function emblem() {
     const outer = pt(8.72, -1.25, 4.3),
       floor = pt(4.35, -3.55, 4.13),
       socket = pt(2.21, -2.31, 4.5)
-    b.q(inner, brow, outer, pt(5.65, 0, 2.4), shadow)
-    b.tri(inner, pt(5.65, 0, 2.4), socket, shadow)
-    b.q(socket, pt(5.65, 0, 2.4), outer, floor, shadow)
+    b.q(inner, brow, outer, pt(5.65, 0, 2.4), shadow, 3)
+    b.tri(inner, pt(5.65, 0, 2.4), socket, shadow, 3)
+    b.q(socket, pt(5.65, 0, 2.4), outer, floor, shadow, 3)
     b.q(brow, temple, rim, outer, half, 2)
     b.q(outer, rim, jaw, floor, ivory, 2)
     b.tri(floor, jaw, tooth, half, 2)
@@ -51,16 +51,17 @@ function emblem() {
       notch = pt(2.04, -6.7, 5.5)
     b.q(nose, inner, socket, notch, ivory, 2)
     b.q(notch, socket, floor, tooth, ivory, 2)
-    b.tri(nose, notch, pt(0, -6.1, 5), shadow)
+    b.tri(nose, notch, pt(0, -6.1, 5), shadow, 3)
     b.q(pt(0, -6.1, 5), notch, tooth, pt(0, -8.6, 4.6), ivory, 2)
-    b.q(pt(0.65, -7, 4.5), pt(3.09, -7.2, 4.3), pt(2.92, -13.6, 3.8), pt(0.7, -14.1, 4), ivory, 2)
-    b.q(pt(4.14, -7, 3.9), tooth, pt(6, -11.4, 3), pt(4.08, -12.6, 3.2), ivory, 2)
+    b.q(pt(0.65, -7, 4.5), pt(3.09, -7.2, 4.3), pt(2.92, -13.6, 3.8), pt(0.7, -14.1, 4), ivory, 4)
+    b.q(pt(4.14, -7, 3.9), tooth, pt(6, -11.4, 3), pt(4.08, -12.6, 3.2), ivory, 4)
   }
   return b.geo()
 }
 const vertexShader = `
 attribute vec3 tint;
 attribute float kind;
+uniform vec4 recoil;
 varying vec3 bone;
 varying vec2 pos;
 varying float part;
@@ -68,7 +69,17 @@ void main(){
   pos=position.xy;
   part=kind;
   bone=tint;
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+  vec3 p=position;
+  if(kind>1.5){
+    // The socket faces, nose and teeth share the brow's pivot. The ends
+    // of the teeth trail the first knock while the vanes remain still.
+    vec2 local=p.xy-vec2(112.,1.8);
+    if(kind>3.5) local.y-=recoil.w*smoothstep(7.,12.,-p.y);
+    float c=cos(recoil.z),s=sin(recoil.z);
+    local*=1.+.042*max(0.,-recoil.y);
+    p.xy=vec2(112.,1.8)+recoil.xy+mat2(c,s,-s,c)*local;
+  }
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);
 }`
 const fragmentShader = `
 uniform float life, trail, blow, repair, alarm;
@@ -87,7 +98,7 @@ void main(){
     col=mix(steel,vec3(1.),max(fall,live*pulse));
     col+=vec3(.4)*repair*exp(-abs(life-x)*15.);
   } else if(part>1.5){
-    col*=1.-.16*blow;
+    col*=1.-.115*blow;
   }
   gl_FragColor=vec4(col,.31);
 }`
@@ -95,7 +106,8 @@ export function gauge(node) {
   const group = new T.Scene()
   const lens = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000)
   lens.position.z = 34
-  const uniforms = {}
+  const kick = new T.Vector4(0, 0, 0, 0)
+  const uniforms = { recoil: { value: kick } }
   for (const name of ['life', 'trail', 'blow', 'alarm', 'repair']) uniforms[name] = { value: 0 }
   const dial = mesh(
     emblem(),
@@ -117,6 +129,7 @@ export function gauge(node) {
       node.hidden = true
       node.setAttribute('aria-valuenow', '100')
       uniforms.life.value = uniforms.trail.value = 1
+      kick.set(0, 0, 0, 0)
       percent = 100
       last = hold = 0
       dirty = true
@@ -130,10 +143,20 @@ export function gauge(node) {
       u.life.value = h
       if (quiet.matches || h > u.trail.value) u.trail.value = h
       else if (time > hold) u.trail.value = h + (u.trail.value - h) * exp(-dt * 9)
-      u.blow.value = quiet.matches ? 0 : exp(-max(0, time - damage) * 12)
+      const age = max(0, time - damage.time)
+      if (!quiet.matches && age < 0.42 && damage.loss > 0) {
+        const strength = 0.34 + 0.66 * clamp(damage.loss / 0.072)
+        const travel = strength * exp(-10.5 * age) * sin(28 * age) * 1.67
+        const lag = max(0, age - 0.023)
+        const jaw = strength * exp(-13 * lag) * sin(35 * lag) * 1.54
+        kick.set(-damage.side * travel * 1.56, -1.19 * travel, 0.159 * damage.side * travel, jaw)
+        u.blow.value = strength * exp(-age * 16)
+      } else {
+        kick.set(0, 0, 0, 0)
+        u.blow.value = 0
+      }
       u.repair.value = exp(-max(0, time - heal) * 3)
       u.alarm.value = clamp((0.34 - h) * 8) * (quiet.matches ? 0.86 : 0.71 + 0.27 * cos(8 * time))
-      dial.position.y = quiet.matches ? 0 : -0.7 * u.blow.value
       const next = Math.ceil(h * 100)
       if (next !== percent) {
         percent = next

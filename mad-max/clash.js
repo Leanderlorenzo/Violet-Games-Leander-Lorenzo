@@ -190,6 +190,29 @@ export function clash(h, pack, wear) {
   function mass(c) {
     return c.mass * (c.dead ? 0.68 : c.player ? 1.49 + 0.61 * c.boost : c.order === 3 ? 2.6 : 1)
   }
+  // Use closing speed into the panel, independent of cosmetic scrape sparks.
+  // "side" in the contact solver means BOTH cars are parallel. A T-bone
+  // needs the normal in the local frame of the panel that actually got hit.
+  function playerImpact(a, B, nx, nz, closing, slide, secondary = false) {
+    if (closing <= 3.35) return
+    const A = a.owner || a
+    const across = nx * cos(a.a) + nz * sin(a.a)
+    const nose = nx * sin(a.a) - nz * cos(a.a)
+    const oncoming = nz * cos(B.a) - nx * sin(B.a)
+    const flank = clamp((abs(across) - 0.49) / 0.42)
+    // Catching a slower car with your front bumper is an offensive ram.
+    // An oncoming car or a deliberate cutoff can still stop it.
+    if (nose > 0.72 && (secondary || (B.order !== 3 && oncoming < 0.45))) return
+    const crossStrike = flank > 0.65 && oncoming > 0.8 && closing > 5.5 && !secondary
+    const square = crossStrike ? 1 : clamp((1.56 - slide / closing) / 0.74)
+    if (!square) return
+    const punch = clamp((closing - 3.35) / 10.65)
+    const weight = clamp(Math.sqrt(B.mass / A.mass), 0.8, 1.25)
+    const exposure = (a.owner ? 0.66 : 1) * (1 - 0.55 * A.boost) * (secondary ? 0.42 : 1)
+    const loss =
+      (0.0195 + 0.0715 * punch) * clamp(punch * 7.5) * (0.43 + 0.57 * flank) * weight * square * exposure
+    wear(loss, across)
+  }
   function collide(a, b, hit) {
     const A = a.owner || a,
       B = b.owner || b
@@ -223,9 +246,6 @@ export function clash(h, pack, wear) {
     const lr = Math.sign(nx * cos(A.a) + nz * sin(A.a)) || 1
     if (fresh && rider) {
       stats.collisions++
-      const weight = clamp(Math.sqrt(B.mass / A.mass), 0.8, 1.35)
-      const exposure = (a.owner ? 0.63 : 1) * (1 - 0.65 * A.boost)
-      wear((0.0025 + severity * severity * 0.027) * exposure * weight)
       if (side) stats.scrapes++
       B.hurt = 0.282
       B.stun = 0.18 + 0.394 * severity
@@ -248,6 +268,10 @@ export function clash(h, pack, wear) {
         trailer(A, 0)
       }
       damage(B, amount, x, y, z, lr, true, b, true)
+      // Resolve the other vehicle first. A successful ram also consumes
+      // this pair's secondary hit so its wreck can't charge on the rebound.
+      if (B.dead) B.touched.add(A)
+      else playerImpact(a, B, nx, nz, approach, friction)
     } else if (!rider && fresh && approach > 6.5) {
       B.hurt = 0.31
       B.stun = 0.24
@@ -316,7 +340,8 @@ export function clash(h, pack, wear) {
       // Score only the first hard secondary hit per pair.
       if (!A.dead && !B.touched.has(A)) {
         B.touched.add(A)
-        if (A.player) wear(0.007 * clamp(closing / 12) * (1 - 0.65 * A.boost))
+        if (A.player)
+          playerImpact(a, B, nx, nz, min(closing, dx * nx + dz * nz), abs(dx * nz - dz * nx), true)
         else {
           A.stun = A.order ? 0.03 : 0.229
           damage(A, min(9, closing * (A.order ? 0.1 : 0.43)), x, a.y + 0.748, z, -side, true, a)
@@ -461,7 +486,7 @@ export function clash(h, pack, wear) {
           bodyHit(r.side)
           shake = max(shake, 0.15)
           stats.received++
-          wear(0.006)
+          wear(0.006, r.side)
           h.dx *= 0.943
           h.dz *= 0.943
         }
