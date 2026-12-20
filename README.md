@@ -1,5 +1,15 @@
 # Violet Games
 
+[Download all 14 titles](https://github.com/Leanderlorenzo/Violet-Games-Leander-Lorenzo/releases/latest/download/Violet-Games.zip) · [Individual downloads and checksums](https://github.com/Leanderlorenzo/Violet-Games-Leander-Lorenzo/releases/latest)
+
+Extract the ZIP and open **Violet Games/index.html** in Chrome or another WebGL 2 browser. Choose a title and use Back to return to the collection. You can also open any file in **Titles** on its own.
+
+The collection includes Arrakis, Sunslip, Night Shift, Sandwake, Dead Air, Dead West, Typewriter, Scanner, MAD MAX, Mulholland Drive, Out of Office, Synth, Sketch and Roadkill. Arrakis, Night Shift and Sandwake use the Ink editions. Mulholland Drive uses Crossfire.
+
+Scanner's sample works offline. Use HTTPS or localhost for live camera access. Product lookups need internet access. Saved games, sheets, tracks and drawings stay in your browser, so keep the files in place after you start playing.
+
+## Full catalog
+
 Each link in the browser collection points to a complete HTML game. Download a file and open it in a WebGL 2 browser to play offline. The adjacent project folders hold the source code.
 
 ## Apps
@@ -45,6 +55,8 @@ Tap the sketched speaker in an upper corner or press **M** to switch sound on or
 [High Moon](high-moon/) includes [seven earlier editions](high-moon/editions/). [High Moon Dead Run](high-moon-dead-run/) and [Ironclad Chess](ironclad-chess/) also have native source and build tools. These three projects require a native build.
 
 ## Packaging
+
+Run `python3 package-collection.py` from the repo root with Python 3.9 or newer to package the 14 standalone builds. The `release/` folder will contain `Violet-Games.zip`, one HTML download per title and `SHA256SUMS.txt`. Run `cd release && shasum -a 256 -c SHA256SUMS.txt` to verify the files.
 
 Run `node sound/pack.cjs` after exporting browser games into the paths in [the release list](sound/games.json). You can also pass a game ID such as `node sound/pack.cjs arrakis-ink`. This step embeds the speaker and routes the final audio mix without an extra network request. The MAD MAX and shared browser builds already run this step. Keep the [sound folder](sound/) beside the game directories when rebuilding.
 
