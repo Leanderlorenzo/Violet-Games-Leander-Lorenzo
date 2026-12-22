@@ -1,5 +1,9 @@
 # Violet Games
 
+**[VioletOS downloads and source](violetos/)** · Mulholland Drive Performance v1.0.0 and Dead West v1.2.1 run offline on the phone.
+
+## Browser collection
+
 [Download all 14 titles](https://github.com/Leanderlorenzo/Violet-Games-Leander-Lorenzo/releases/latest/download/Violet-Games.zip) · [Individual downloads and checksums](https://github.com/Leanderlorenzo/Violet-Games-Leander-Lorenzo/releases/latest)
 
 Extract the ZIP and open **Violet Games/index.html** in Chrome or another WebGL 2 browser. Choose a title and use Back to return to the collection. You can also open any file in **Titles** on its own.

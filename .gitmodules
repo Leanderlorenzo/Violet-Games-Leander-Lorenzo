@@ -1,0 +1,6 @@
+[submodule "violetos/source/mulholland-drive"]
+	path = violetos/source/mulholland-drive
+	url = https://github.com/Leanderlorenzo/Mulholland-Drive-VioletOS.git
+[submodule "violetos/source/dead-west"]
+	path = violetos/source/dead-west
+	url = https://github.com/Leanderlorenzo/Dead-West-Violet-OS.git
